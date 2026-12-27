@@ -1,6 +1,6 @@
 # 旅笺镜像发布
 
-推送到 `main` 或在 Actions 手动运行 [build-and-push-image](../.github/workflows/docker.yml)，会执行 `pnpm check`，构建 `linux/amd64` 镜像，并在隔离容器中检查首页与 `/healthz`。仅 `main` 用临时 `GITHUB_TOKEN` 发布到 `ghcr.io/<小写所有者>/<小写仓库>`，标签为 `sha-<完整提交 SHA>` 和 `latest`。其他分支手动运行只生成下载包。
+推送到 `main` 或在 Actions 手动运行 [build-and-push-image](../.github/workflows/docker.yml)，会用 pnpm 逐包执行类型检查、测试和构建，然后生成 `linux/amd64` 镜像，并在隔离容器中检查首页与 `/healthz`。仅 `main` 用临时 `GITHUB_TOKEN` 发布到 `ghcr.io/<小写所有者>/<小写仓库>`，标签为 `sha-<完整提交 SHA>` 和 `latest`。其他分支手动运行只生成下载包。
 
 ## 腾讯云更新
 
