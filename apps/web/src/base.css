@@ -47,6 +47,11 @@ button svg, a svg { flex-shrink: 0; }
 .plain-editor, .plain-editor:hover, .plain-editor[data-focus] {
   padding: 0; min-height: 0; background: transparent; box-shadow: none;
 }
+/* Both composers draw their focus ring around the whole writing area. */
+.plain-editor textarea { outline-width: 0; outline-color: transparent; }
+.composer:has(textarea:focus-visible), .follow-up:has(textarea:focus-visible) {
+  outline: 2px solid var(--pine); outline-offset: 2px;
+}
 .icon-button:not(:disabled):hover, .button:not(:disabled):hover { background-color: #123e330b; }
 .button.primary { background: var(--pine); color: #fff; }
 .button.primary:not(:disabled):hover { background: #205848; }

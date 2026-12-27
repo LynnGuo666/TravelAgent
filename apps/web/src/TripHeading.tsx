@@ -38,10 +38,11 @@ export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) 
             variant="flat"
             className="revision-trigger"
             onPress={onCompare}
+            aria-label={comparing ? '与当前版对照' : '查看改动'}
             aria-haspopup="dialog"
           >
             <GitCompareArrows size={15} />
-            {comparing ? '与当前版对照' : '查看改动'}
+            <span>{comparing ? '与当前版对照' : '查看改动'}</span>
           </Button>
         )}
       </div>

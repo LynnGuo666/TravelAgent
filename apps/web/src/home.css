@@ -32,7 +32,7 @@
 }
 .composer:focus-within { border-color: #869d8d; box-shadow: 0 12px 32px #1d442b0f, 0 0 0 3px #1949350a; }
 .composer textarea {
-  width: 100%; font-size: 17px; border: 0; outline: none; padding: 1px 4px;
+  width: 100%; font-size: 17px; border: 0; padding: 1px 4px;
   background: transparent; line-height: 1.7;
 }
 .composer textarea::placeholder { color: #7e8982; }
