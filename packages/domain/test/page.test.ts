@@ -38,6 +38,30 @@ describe('行程数据契约', () => {
     }
   })
 
+  it('保留中转航段和分段报价，预算只计一次选项总价', () => {
+    const group = choice('去程', 1000)
+    const [option] = group.options
+    const flightSegments = [
+      {
+        flightNumber: 'CA101', origin: '龙嘉', destination: '首都', arrivalCode: 'PEK', arrivalTerminal: 'T3',
+        departureAt: '2027-01-08T10:00', arrivalAt: '2027-01-08T11:55', quote: { ...option.quote, amount: 400 },
+      },
+      {
+        flightNumber: 'CA201', origin: '首都', destination: '双流', departureCode: 'PEK', departureTerminal: 'T3',
+        departureAt: '2027-01-08T16:00:00+08:00', arrivalAt: '2027-01-08T19:15:00+08:00', quote: { ...option.quote, amount: 600 },
+      },
+    ]
+    const combined = { ...option, transportMode: 'flight', separateTickets: true, flightSegments }
+    const parsed = OptionSchema.parse(combined)
+    expect(parsed).toEqual(combined)
+    const page = trip({ ...group, kind: 'transport', options: [parsed] })
+    expect(calculateBudget(page).totals).toEqual([{ currency: 'CNY', quoted: 2000, estimated: 0 }])
+    for (const invalid of [flightSegments.slice(1), Array(9).fill(flightSegments[0]),
+      [flightSegments[0], { ...flightSegments[1], departureAt: '16:00' }]]) {
+      expect(OptionSchema.safeParse({ ...combined, flightSegments: invalid }).success).toBe(false)
+    }
+  })
+
   it('拒绝重复段、丢失的选项、日期倒置和不安全的链接', () => {
     const a = choice('去程', 100)
     expect(() => validatePage(trip(a, a))).toThrow('行程块 ID 重复')

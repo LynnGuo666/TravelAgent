@@ -32,6 +32,21 @@ export const QuoteSchema = z.object({
   note: note.optional(),
 })
 export type Quote = z.infer<typeof QuoteSchema>
+const flightTime = z.iso.datetime({ local: true, offset: true }).max(50)
+export const FlightSegmentSchema = z.object({
+  flightNumber: label,
+  origin: label,
+  destination: label,
+  departureAt: flightTime,
+  arrivalAt: flightTime,
+  departureCode: label.optional(),
+  arrivalCode: label.optional(),
+  departureTerminal: label.optional(),
+  arrivalTerminal: label.optional(),
+  // The option's quote is the only amount counted in a budget.
+  quote: QuoteSchema.optional(),
+})
+export type FlightSegment = z.infer<typeof FlightSegmentSchema>
 export const OptionSchema = z.object({
   id,
   title: label,
@@ -42,6 +57,8 @@ export const OptionSchema = z.object({
   transportMode: z.enum(['flight', 'train']).optional(),
   // The directed city pair survives revisions even when a switch changes both stations.
   transportLeg: z.object({ originCity: label, destinationCity: label }).optional(),
+  flightSegments: z.array(FlightSegmentSchema).min(2).max(8).optional(),
+  separateTickets: z.boolean().optional(),
   durationMinutes: z.number().int().positive().optional(),
   departureAt: z.string().max(50).optional(),
   arrivalAt: z.string().max(50).optional(),
