@@ -25,6 +25,43 @@ const model: ChatModel = {
     if (text === '去杭州') return call('ask_user', { question: '这次打算住几晚？' })
     if (text === '改名为湖边慢行')
       return call('publish_page', { title: '湖边慢行', reply: '保留了你的酒店选择。' })
+    if (text?.endsWith('1 月 5 日上海到北京，下午三点前到')) {
+      const train = text.startsWith('只查火车票。')
+      const flight = text.startsWith('只查机票。')
+      const both = text.startsWith('只比较机票和火车票。')
+      if (!train && !flight && !both) return call('ask_user', { question: '希望查哪种票？' })
+      if (messages.at(-1)?.role !== 'tool')
+        return call('travel_search_transport', {
+          originCity: '上海',
+          destination: '北京',
+          startDate: '2027-01-05',
+          oneWay: true,
+          travelTypes: train ? ['train'] : flight ? ['flight'] : ['train', 'flight'],
+          arriveBy: '15:00',
+        })
+      const options = [
+        ...(!flight ? [{ id: 'train', ref: 'q1.1', recommended: train }] : []),
+        ...(!train ? [{ id: 'flight', ref: both ? 'q1.2' : 'q1.1', recommended: true }] : []),
+      ]
+      return call('publish_page', {
+        title: '上海到北京',
+        reply: '班次已更新。',
+        travellers: 1,
+        startDate: '2027-01-05',
+        endDate: '2027-01-05',
+        blocks: [
+          {
+            id: 'leg',
+            type: 'choices',
+            kind: 'transport',
+            title: '去程',
+            options,
+            selectedId: train ? 'train' : 'flight',
+          },
+          { id: 'cost', type: 'budget', title: '票价' },
+        ],
+      })
+    }
     if (text === '杭州返沪') {
       if (messages.at(-1)?.role !== 'tool')
         return call('travel_search_transport', {
@@ -104,8 +141,42 @@ const worker = createWorker(store, {
     {
       name: 'travel_search_transport',
       inputSchema: { type: 'object' },
-      description: '测试铁路',
-      async execute() {
+      description: '测试铁路和航班',
+      async execute(args) {
+        if (args.destination === '北京') {
+          const common = { priceComplete: true, currency: 'CNY', provider: '测试票源' }
+          return {
+            ok: true,
+            outboundTrains: [
+              {
+                ...common,
+                id: 'rail',
+                trainNumber: 'G100',
+                seatClass: '二等座',
+                origin: '上海虹桥',
+                destination: '北京南',
+                departureAt: '2027-01-05T07:00',
+                arrivalAt: '2027-01-05T12:00',
+                durationMinutes: 300,
+                totalPrice: 520,
+              },
+            ],
+            outboundFlights: [
+              {
+                ...common,
+                id: 'air',
+                flightNumber: 'MU1000',
+                airline: '测试航空',
+                origin: '浦东',
+                destination: '大兴',
+                departureAt: '2027-01-05T08:30',
+                arrivalAt: '2027-01-05T10:55',
+                durationMinutes: 145,
+                totalPrice: 550,
+              },
+            ],
+          }
+        }
         return {
           ok: true,
           outboundTrains: [
