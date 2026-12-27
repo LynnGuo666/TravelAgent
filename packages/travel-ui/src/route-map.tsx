@@ -32,9 +32,9 @@ function LeafletRoute({ points, label }: RouteMapProps) {
   const [active, setActive] = useState<number | null>(null)
   const selectorId = useId()
   const route = useMemo(() => {
-    const rows = points.flatMap((point, i) => {
+    const rows = points.flatMap(point => {
       const pos = pointForMap(point)
-      return pos ? [{ point, pos, i }] : []
+      return pos ? [{ point, pos }] : []
     })
     return { rows, path: connectPoints(rows.map(row => row.pos)) }
   }, [points])
@@ -44,10 +44,14 @@ function LeafletRoute({ points, label }: RouteMapProps) {
     if (!node || !route.rows.length) return
     let disposed = false
     let resize: ResizeObserver | undefined
+    let slowTiles: ReturnType<typeof setTimeout> | undefined
     setActive(null)
     setStatus("waiting")
 
     const mount = async () => {
+      slowTiles = setTimeout(() => {
+        if (!disposed) setStatus(current => current === "waiting" ? "no-tiles" : current)
+      }, 8000)
       const L = await import("leaflet")
       if (disposed) return
       const map = L.map(node, {
@@ -86,6 +90,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           riseOnHover: true,
         }).addTo(map)
         marker.getElement()?.setAttribute("aria-label", `${i + 1} · ${point.name}`)
+        marker.getElement()?.setAttribute("aria-pressed", "false")
         marker.on("click", () => setActive(i))
         return marker
       })
@@ -113,6 +118,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
     return () => {
       disposed = true
       visibility?.disconnect()
+      clearTimeout(slowTiles)
       resize?.disconnect()
       mapRef.current?.remove()
       mapRef.current = null
@@ -147,6 +153,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
         <button type="button" className="tj-fit" onClick={fitRoute}>
           <LocateFixed size={15} aria-hidden />全览
         </button>
+        {status === "waiting" && <span role="status" className="tj-map-pending">正在载入底图…</span>}
         {(status === "no-tiles" || status === "unavailable") && (
           <div className="tj-map-status" role="status">
             {status === "unavailable" ? "地图暂时不可用，可在下方查看各站。" : "底图未加载，仅显示地点连线。"}
@@ -177,6 +184,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           {current
             ? <>{current.note && <span>{current.note} </span>}<LocationLink point={current}>在地图中打开</LocationLink></>
             : count > 1 && "虚线表示访问顺序，实际路线请以导航为准。"}
+          {!current && route.rows.some(row => !row.point.coordinateSystem) && "部分点位缺少坐标系标注，按 WGS-84 显示。"}
           {count !== points.length && `另有 ${points.length - count} 个坐标超出显示范围。`}
         </div>
       </figcaption>

@@ -1,5 +1,5 @@
 import { calculateBudget, type Page } from "@travel/domain"
-import { basisText, money, quoteStatus } from "./format.js"
+import { basisText, money, quoteBasis, quoteStatus } from "./format.js"
 
 export function Budget({ page, note }: { page: Page; note?: string }) {
   const { items, totals, missing } = calculateBudget(page)
@@ -13,7 +13,9 @@ export function Budget({ page, note }: { page: Page; note?: string }) {
               <strong>{title}</strong>
               <span>{option}</span>
               {quote.amount != null && total != null && (
-                <span>{money(quote.amount, quote.currency)} × {quantity} {basisText[quote.basis]}</span>
+                <span>{quote.basis === "stay" && quantity === 1
+                  ? quoteBasis(quote)
+                  : money(quote.amount, quote.currency) + " × " + quantity + " " + basisText[quote.basis]}</span>
               )}
             </dt>
             <dd>
@@ -40,8 +42,8 @@ export function Budget({ page, note }: { page: Page; note?: string }) {
         })}
         {!items.some(item => item.total != null) && <p>暂无可计入的报价</p>}
       </div>
-      {!!excluded.length && <p className="tj-budget-note">起价、缺少金额及待核实的报价未计入小计。</p>}
-      {!!missing.length && <p className="tj-budget-note">尚未选择或缺少报价的项目有{missing.join("、")}。</p>}
+      {!!excluded.length && <p className="tj-budget-note">起价、待核实的报价和缺少晚数的每晚价格均未计入。</p>}
+      {!!missing.length && <p className="tj-budget-note">{missing.join("、")}尚未选择或缺少报价。</p>}
       {!!totals.length && <p className="tj-budget-note">按当前选择分币种核算，实际费用以预订时为准。</p>}
       {note && <p className="tj-note">{note}</p>}
     </div>

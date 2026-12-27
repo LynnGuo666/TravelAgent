@@ -54,6 +54,24 @@ describe("页面消费统一行程数据", () => {
     expect(html).not.toContain("Invalid Date")
     expect(html).not.toContain("¥916")
   })
+  it("区分缺价、零价和估算，不跨币种混算", () => {
+    const options: Block[] = [
+      { amount: null, currency: "CNY", status: "unverified" },
+      { amount: 0, currency: "CNY", status: "quoted" },
+      { amount: 950, currency: "JPY", status: "estimate" },
+    ].map(({ amount, currency, status }, i) => ({
+      type: "choices", kind: "ticket", id: String(i), title: "项目" + i, selectedId: "a",
+      options: [{ id: "a", title: "票", quote: {
+        ...quote, amount, currency, status: status as Quote["status"], basis: "ticket",
+      } }],
+    }))
+    const html = render([...options, budget])
+    expect(html).toContain("暂无报价")
+    expect(html).toContain("项目0尚未选择或缺少报价")
+    expect(html).toContain("查询价小计</span><strong>¥0")
+    expect(html).toContain("另计估算</span><strong>JPY 1,900")
+    expect(html).not.toContain("¥1,900")
+  })
   it("已选项排在预览之后时仍然可见，匿名预览不能修改选择或清单", () => {
     const blocks: Block[] = [
       {
@@ -79,5 +97,7 @@ describe("页面消费统一行程数据", () => {
     expect(html).not.toContain("javascript:")
     expect(html).not.toContain("<img")
     expect(html).toContain("全部 1 个地点")
+    expect(html).toContain('data-travel-block="c"')
+    expect(html).toContain("WGS-84")
   })
 })

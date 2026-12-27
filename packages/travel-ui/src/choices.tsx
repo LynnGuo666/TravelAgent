@@ -49,7 +49,7 @@ function QuoteSource({ quote }: { quote: Quote }) {
   return (
     <span className="tj-evidence">
       <span className={quote.status === "quoted" ? "tj-quoted" : "tj-verify"}>
-        {quoteStatus[quote.status]}
+        {quote.amount == null ? "暂无报价" : quoteStatus[quote.status]}
       </span>
       <span>{quote.source}</span>
       {quote.date && (

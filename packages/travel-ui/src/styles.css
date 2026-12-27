@@ -89,13 +89,13 @@
 .tj-location:hover, .tj-option-links a:hover { text-decoration-color: currentColor; }
 
 /* Time axis */
-.tj-stop { display: grid; grid-template-columns: 76px 18px minmax(0, 1fr); gap: 10px; position: relative; }
+.tj-stop { display: grid; grid-template-columns: 98px 18px minmax(0, 1fr); gap: 10px; position: relative; }
 .tj-stop + .tj-stop { margin-top: 0; }
 .tj-stop:not(:last-child) > div { padding-bottom: 24px; }
 .tj-stop:not(:last-child)::before {
   content: "";
   position: absolute;
-  left: 94px;
+  left: 116px;
   width: 1px;
   top: 13px;
   bottom: -13px;
@@ -264,6 +264,7 @@
   color: var(--tj-pine);
   box-shadow: 0 1px 5px #18342424;
 }
+.tj-map-pending { position: absolute; inset: auto auto 22px 10px; padding: 2px 5px; font-size: 12px; color: var(--tj-muted); background: #fffd; }
 .tj-map-status { position: absolute; bottom: 24px; inset-inline: 10%; text-align: center; font-size: 13px; background: white; }
 .tj-map figcaption { padding: 9px 14px 12px; }
 .tj-map-selector { display: flex; align-items: center; gap: 6px; color: var(--tj-pine); }
@@ -282,6 +283,24 @@
 .tj-map-note { color: var(--tj-muted); font-size: 13px; line-height: 1.6; }
 .tj-map-note:not(:empty) { margin-top: 3px; }
 
+@container blocks (min-width: 600px) {
+  .tj-option-body:has(.tj-journey) {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr auto;
+    gap: 0 12px;
+    align-items: start;
+  }
+  .tj-option-body:has(.tj-journey) .tj-offer-head { display: contents; }
+  .tj-option-body:has(.tj-journey) .tj-offer-name { grid-column: 1; grid-row: 1; }
+  .tj-option-body:has(.tj-journey) :is(.tj-price, .tj-no-price) {
+    grid-column: 3;
+    grid-row: 1;
+    max-width: 165px;
+    text-align: right;
+  }
+  .tj-journey { grid-column: 2; grid-row: 1; margin: 0 0 3px; }
+  .tj-option-body > :is(.tj-subtitle, .tj-note, .tj-evidence, .tj-price-note) { grid-column: 1 / -1; }
+}
 @container blocks (max-width: 480px) {
   .tj-heading { gap: 8px; margin-bottom: 14px; }
   .tj-heading time, .tj-heading > span { font-size: 12px; }

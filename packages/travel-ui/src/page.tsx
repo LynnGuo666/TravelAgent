@@ -73,7 +73,7 @@ function BlockSection({ block, page, onAction, disabled }: TravelPageProps & { b
   const labelledBy = useId()
   const Icon = icons[block.type === "choices" ? block.kind : block.type]
   return (
-    <section className={`tj-section tj-section--${block.type}`} aria-labelledby={labelledBy}>
+    <section className={`tj-section tj-section--${block.type}`} data-travel-block={block.id} aria-labelledby={labelledBy}>
       <div className="tj-heading">
         <Icon size={19} aria-hidden />
         <h2 id={labelledBy}>{block.title}</h2>
