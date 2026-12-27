@@ -58,7 +58,7 @@ export const tools = [
     inputSchema: { type: 'object', properties: { city: string, area: string, checkInDate: string, stayNights: { ...integer, minimum: 1, maximum: 21 },
       budget: { type: ['number', 'null'], description: '每晚预算（元）；省略或 null 时不限' },
       size: { ...integer, minimum: 1, maximum: 30, description: '返回条数上限，默认 12' } }, required: ['city', 'checkInDate', 'stayNights'] } },
-  { name: 'travel_search_attractions', description: '通过已启用的 OTA 查询已选景点门票，起价和非指定日期价格不能当日实价，检查 requestedDate、priceDate 和 priceComplete。',
+  { name: 'travel_search_attractions', description: '通过已启用的 OTA 查询景点门票。每个游玩日期和景点组合使用独立的 id。起价和非指定日期价格不能当日实价，检查 requestedDate、priceDate 和 priceComplete。',
     inputSchema: { type: 'object', properties: { city: string, places: { type: 'array', maxItems: 7,
       items: { type: 'object', properties: { id: string, name: string, visitDate: string }, required: ['id', 'name', 'visitDate'] } },
       priorities: attractionPriorities }, required: ['city', 'places'] } },

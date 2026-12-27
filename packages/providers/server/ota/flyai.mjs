@@ -1,5 +1,6 @@
 import { runCli } from './run-cli.mjs';
 import { isoLocal, price } from './normalize.mjs';
+import { parseCoordinate, parseCoordinateSystem } from '../providers/coordinates.mjs';
 
 export function unwrapFlyai(payload) {
   if (payload?.status !== 0) throw new Error(`飞猪查询失败：${String(payload?.message || '未知错误').slice(0, 100)}`);
@@ -51,13 +52,16 @@ export function normalizeFlyaiTransport(rows, kind) {
   });
 }
 
-export function normalizeFlyaiAttractions(rows) {
+export function normalizeFlyaiAttractions(rows, batchSystem) {
   return rows.flatMap(item => {
-    const name = String(item.name || '').trim();
-    if (!name || !item.id || !item.ticketInfo || (!item.ticketInfo.ticketName && !item.ticketInfo.price)) return [];
-    const amount = price(item.ticketInfo?.price);
+    const name = String(item?.name || '').trim();
+    if (!name || !item.id || !item.ticketInfo) return [];
+    const amount = price(item.ticketInfo.price);
+    if (!item.ticketInfo.ticketName && amount === null) return [];
+    const point = parseCoordinate(item.latitude, item.longitude);
+    const coordinateSystem = parseCoordinateSystem(item.coordinateSystem ?? batchSystem);
     return [{ id: 'flyai-ticket-' + item.id, provider: '飞猪 FlyAI', providerPlaceId: String(item.id), name, address: String(item.address || ''),
-      lat: Number(item.latitude) || null, lng: Number(item.longitude) || null,
+      ...point, ...(point && coordinateSystem ? { coordinateSystem } : {}),
       productName: String(item.ticketInfo?.ticketName || ''), price: amount, priceDate: item.ticketInfo?.priceDate || null,
       priceComplete: false, priceBasis: '地点搜索参考价，须核实票种与预订日期',
       currency: amount === null ? null : 'CNY', bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
@@ -75,5 +79,5 @@ export async function searchFlyaiAttractions(city, keyword = '', runner = runCli
   const args = ['search-poi', '--city-name', city];
   if (keyword) args.push('--keyword', keyword);
   const payload = await runner('flyai', args);
-  return normalizeFlyaiAttractions(unwrapFlyai(payload));
+  return normalizeFlyaiAttractions(unwrapFlyai(payload), payload.data?.coordinateSystem ?? payload.coordinateSystem);
 }

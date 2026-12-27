@@ -95,11 +95,13 @@ export async function searchTuniuTickets(name, date, runner = runCli) {
   const payload = unwrapTuniu(await runner('tuniu', ['call', 'ticket', 'query_cheapest_tickets', '-a', JSON.stringify({ scenic_name: name, depart_date: date })]));
   const rows = Array.isArray(payload?.tickets) ? payload.tickets : [];
   return rows.flatMap((item, index) => {
+    if (!item || typeof item !== 'object') return [];
+    const supplierName = String(item.scenicName || payload.scenic_name || name).trim();
     const productName = String(item.resName || item.ticketTypeName || '').trim();
     const amount = price(item.startPrice);
-    if (!productName || amount === null) return [];
+    if (!supplierName || !productName || amount === null) return [];
     if (date && ((item.startDate && date < item.startDate) || (item.endDate && date > item.endDate))) return [];
-    return [{ provider: '途牛 MCP', providerPlaceId: String(item.productId || ''), name, productName, price: amount,
+    return [{ provider: '途牛 MCP', providerPlaceId: String(item.scenicId || item.productId || ''), name: supplierName, productName, price: amount,
       currency: 'CNY', priceDate: item.departsDate || null, requestedDate: date || null,
       startingPrice: true, priceComplete: false, priceBasis: '可售期起价，须核实指定日期与适用人群',
       availableFrom: item.startDate || null, availableThrough: item.endDate || null,
