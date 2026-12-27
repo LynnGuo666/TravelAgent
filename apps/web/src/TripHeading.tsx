@@ -1,5 +1,7 @@
 import type { Page, Task } from '@travel/domain'
-import { CalendarDays, GitCompareArrows, MapPin, Users } from 'lucide-react'
+import { Button } from '@heroui/react'
+import { useId, useState } from 'react'
+import { CalendarDays, ChevronDown, GitCompareArrows, MapPin, Users } from 'lucide-react'
 import { isTerminal } from '@travel/sdk'
 import { Spinner } from './primitives'
 
@@ -12,6 +14,8 @@ type HeadingProps = {
 
 export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) {
   const { startDate, endDate } = page
+  const [expanded, setExpanded] = useState(false)
+  const intro = useId()
   const dates = [
     startDate,
     endDate && endDate !== startDate
@@ -25,9 +29,25 @@ export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) 
     .replaceAll('-', '.')
   return (
     <header className="trip-heading">
+      <div className="trip-title">
+        <h1>{page.title}</h1>
+        {onCompare && (
+          <Button
+            size="sm"
+            color="primary"
+            variant="flat"
+            className="revision-trigger"
+            onPress={onCompare}
+            aria-haspopup="dialog"
+          >
+            <GitCompareArrows size={15} />
+            {comparing ? '与当前版对照' : '查看改动'}
+          </Button>
+        )}
+      </div>
       <div className="trip-meta">
         {demo && <span className="sample-note">示例行程</span>}
-        {page.destination && (
+        {page.destination && !page.title.includes(page.destination) && (
           <span>
             <MapPin size={15} />
             {page.destination}
@@ -45,16 +65,26 @@ export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) 
             {page.travellers} 人
           </span>
         )}
-        {onCompare && (
-          <button className="revision-trigger" type="button" onClick={onCompare} aria-haspopup="dialog">
-            <GitCompareArrows size={15} />
-            {comparing ? '与当前版对照' : '查看改动'}
-          </button>
+        {(page.subtitle || page.summary) && (
+          <Button
+            variant="light"
+            size="sm"
+            color="primary"
+            className="trip-intro-trigger"
+            aria-expanded={expanded}
+            aria-controls={intro}
+            onPress={() => setExpanded(!expanded)}
+          >
+            简介 <ChevronDown size={15} aria-hidden />
+          </Button>
         )}
       </div>
-      <h1>{page.title}</h1>
-      {page.subtitle && <p className="trip-subtitle">{page.subtitle}</p>}
-      {page.summary && <p className="trip-summary">{page.summary}</p>}
+      {(page.subtitle || page.summary) && (
+        <div id={intro} hidden={!expanded} className="trip-intro">
+          {page.subtitle && <p>{page.subtitle}</p>}
+          {page.summary && page.summary !== page.subtitle && <p>{page.summary}</p>}
+        </div>
+      )}
     </header>
   )
 }
@@ -75,7 +105,7 @@ export function Waiting({ task }: { task: Task | null }) {
         {active && <Spinner />}
         <h1>{task ? title[task.status] : '等待规划'}</h1>
         <p>{task?.error || task?.reply || task?.progress || '行程内容将在这里呈现。'}</p>
-        {active && <small>可以先离开，稍后从「我的行程」回来查看。</small>}
+        {active && <small>可稍后在「我的行程」查看。</small>}
       </div>
     </div>
   )

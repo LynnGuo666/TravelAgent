@@ -21,6 +21,7 @@ import { errorMessage, newKey, type Config } from './client'
 import { Conversation } from './Conversation'
 import { Brand, Dialog, Notice, Spinner, Unavailable } from './primitives'
 import { TripHeading, Waiting } from './TripHeading'
+import { TripNavigation } from './TripNavigation'
 import { useTrip } from './useTrip'
 import { HistoryDialog, ShareDialog } from './WorkspaceDialogs'
 import { RevisionDialog } from './RevisionDialog'
@@ -287,11 +288,13 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
             {page ? (
               <article>
                 <TripHeading
+                  key={preview?.version.revision ?? revision}
                   page={page}
                   demo={trip.demo}
                   comparing={!!preview}
                   onCompare={revision > 1 ? () => setPanel('changes') : undefined}
                 />
+                <TripNavigation page={page} area={documentArea} onJump={jumpTo} />
                 <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
               </article>
             ) : (
