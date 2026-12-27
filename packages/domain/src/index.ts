@@ -72,6 +72,9 @@ export const OptionSchema = z.object({
     .optional(),
 })
 export type Option = z.infer<typeof OptionSchema>
+// A day of rail service can have hundreds of departures. Keep the old page-wide
+// ceiling (100 blocks of 100 choices) while allowing larger transport groups.
+export const maxTransportOptions = 5000
 const base = { id, title: label }
 export const BlockSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('text'), text: note }),
@@ -107,9 +110,11 @@ export const BlockSchema = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
-    options: z.array(OptionSchema).min(1).max(100),
+    options: z.array(OptionSchema).min(1).max(maxTransportOptions),
     selectedId: id.optional(),
     quantity: z.number().int().min(1).max(1000).optional(),
+  }).refine(b => b.kind === 'transport' || b.options.length <= 100, {
+    path: ['options'], message: '非交通备选组最多 100 个选项',
   }),
   z.object({
     ...base,
@@ -140,6 +145,7 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
     fail(['endDate'], '返程不能早于出发')
   }
   const ids = new Set<string>()
+  let optionCount = 0
   page.blocks.forEach((block, index) => {
     const path = ['blocks', index]
     if (ids.has(block.id)) fail([...path, 'id'], '行程块 ID 重复')
@@ -164,6 +170,7 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
       })
     }
     if (block.type === 'choices') {
+      optionCount += block.options.length
       const keys = new Set(block.options.map((o) => o.id))
       if (keys.size !== block.options.length) fail([...path, 'options'], '选项 ID 重复')
       if (block.selectedId && !keys.has(block.selectedId)) fail([...path, 'selectedId'], '所选方案不存在')
@@ -172,6 +179,7 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
       fail([...path, 'items'], '清单 ID 重复')
     }
   })
+  if (optionCount > 10_000) fail(['blocks'], '行程最多 10000 个选项，请缩小查询范围')
 })
 export function validatePage(page: unknown): Page {
   const parsed = PageSchema.parse(page)

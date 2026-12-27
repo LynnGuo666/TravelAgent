@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateBudget, OptionSchema, validatePage, type Page, type Quote } from '../src/index.js'
+import { BlockSchema, calculateBudget, maxTransportOptions, OptionSchema, validatePage, type Page, type Quote } from '../src/index.js'
 
 function choice(id: string, amount: number | null, extra: Partial<Quote> = {}) {
   const quote: Quote = {
@@ -25,6 +25,17 @@ function trip(...blocks: Page['blocks']): Page {
 }
 
 describe('行程数据契约', () => {
+  it('仅放宽交通组，仍限制单组和页面总量', () => {
+    const options = Array.from({ length: maxTransportOptions }, (_, i) => ({ id: String(i), title: 'G' + i }))
+    const block = { ...choice('out', 90), selectedId: '359', kind: 'transport' as const, options }
+    expect(validatePage(trip(block)).blocks[0]).toMatchObject({ selectedId: '359' })
+    expect(BlockSchema.safeParse({ ...block, options: [...options, { id: 'extra', title: '额外' }] }).success).toBe(false)
+    for (const kind of ['other', 'stay', 'ticket', 'plan']) {
+      expect(BlockSchema.safeParse({ ...block, kind, options: options.slice(0, 101) }).success).toBe(false)
+    }
+    expect(() => validatePage(trip(block, { ...block, id: 'back' }, choice('more', 30)))).toThrow(/10000/)
+  })
+
   it('交通方式和整分钟耗时可缺省，兼容旧版标签', () => {
     const legacy = { id: 'a', title: 'G1', tags: ['240 分钟'] }
     expect(OptionSchema.parse(legacy)).toEqual(legacy)
