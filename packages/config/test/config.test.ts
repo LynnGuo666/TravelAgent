@@ -25,3 +25,12 @@ it('直接提供的凭据优先于别名且与服务密钥隔离', () => {
   expect(env.TRAVEL_AI_API_KEY).toBe('alias')
   expect(env.TRAVEL_API_KEY).toBe('api')
 })
+
+it('本机可同时提供私有服务认证和隔离浏览器会话，对外监听不能开启此模式', () => {
+  const opts = { TRAVEL_API_KEY: 'A'.repeat(30), TRAVEL_LOCAL_SESSIONS: 'true' }
+  expect(settings(opts).apiKey).toBe(opts.TRAVEL_API_KEY)
+  expect(settings(opts).webKey).toBeUndefined()
+  expect(() =>
+    settings({ ...opts, TRAVEL_HOST: '0.0.0.0', TRAVEL_PUBLIC_URL: 'https://travel.test' }),
+  ).toThrow()
+})

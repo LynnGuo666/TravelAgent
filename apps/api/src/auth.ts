@@ -29,12 +29,12 @@ export function authentication(config: Settings) {
       const origin = c.req.header('Origin')
       const host = new URL(c.req.url).hostname
       // Local browser mode must not be exposed through an arbitrary DNS name.
-      if (!config.apiKey && !localHosts.has(host)) return false
+      if (!config.webKey && !localHosts.has(host)) return false
       if (!origin || origin === config.base) return true
       return (
         localHosts.has(host) &&
         /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin) &&
-        (!config.apiKey || origin === 'http://' + c.req.header('host'))
+        origin === 'http://' + c.req.header('host')
       )
     },
     login(c: Context, key: string) {

@@ -29,13 +29,17 @@ export function settings(env: NodeJS.ProcessEnv = process.env) {
     throw new Error('对外提供服务必须设置 TRAVEL_API_KEY 和 TRAVEL_PUBLIC_URL。')
   }
   if (apiKey && Buffer.byteLength(apiKey) < 24) throw new Error('TRAVEL_API_KEY 至少需要 24 字节。')
+  const localSessions = env.TRAVEL_LOCAL_SESSIONS === 'true'
+  if (localSessions && (!localHosts.has(host) || !localHosts.has(base.hostname))) {
+    throw new Error('独立的本机浏览器会话只能在回环地址使用。')
+  }
   const data = env.TRAVEL_DATABASE_URL || path.join(root, '.data/travel.sqlite')
   return {
     host,
     port,
     base: base.origin,
     apiKey,
-    webKey: env.TRAVEL_WEB_PASSWORD || apiKey,
+    webKey: env.TRAVEL_WEB_PASSWORD || (localSessions ? undefined : apiKey),
     database: /^postgres(ql)?:\/\//.test(data) || data === ':memory:' ? data : path.resolve(root, data),
     concurrency: int(env.TRAVEL_CONCURRENCY, 2, 12),
     embedded: env.TRAVEL_EMBED_WORKER !== 'false',
