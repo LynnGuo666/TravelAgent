@@ -1,0 +1,73 @@
+# @travel/providers
+
+提供 10 个只读查询工具。主应用直接引入该包即可使用，独立网关、调试台和 stdio 均为可选入口。查询不会预订、下单或支付。默认安装方式是在工作区根目录运行 `pnpm install`，需要 Node.js 22.12 或更新版本。
+
+## 在 Agent 内调用
+
+```js
+import { createProviders } from '@travel/providers'
+
+const tools = createProviders()
+const transport = tools.find(tool => tool.name === 'travel_search_transport')
+const result = await transport.execute({
+  originCity: '上海',
+  destination: '杭州',
+  startDate: departureDate,
+  travelTypes: ['train'],
+  oneWay: true,
+  sources: ['rail12306'],
+}, AbortSignal.timeout(45_000))
+```
+
+- 工具实现 `@travel/domain` 的 `Tool` 接口。使用 `inputSchema` 获取参数。以 `queriedAt` 标识查询时间。遇到 `ok: false`、`warnings`、部分失败或调用异常时，保留来源与失败原因，不能推断为无票。
+- 本地默认从宿主进程读环境变量，可传 `createProviders({ credentials: { tuniu, dida, flyai, amap, duffel } })` 为本次工具集覆盖。传 `baseUrl: null` 强制本地执行。默认超时 90 秒，可传 `timeoutMs` 覆盖。
+- 设置 `TRAVEL_MCP_BASE` 或传 `baseUrl` 切换到可信 HTTP 网关，路径可包含末尾的 `/mcp`。客户端使用 `TRAVEL_MCP_TOKEN` 或 `gatewayToken`，供应商凭据留在网关。客户端拒绝缺少 `queriedAt` 的旧查询响应。
+
+## 数据与报价
+
+| 工具 | 使用须知 |
+| --- | --- |
+| `travel_search_transport` | 火车优先使用 12306，失败时回退 OTA。显式传 `sources` 可按来源交叉查询。未指定返程日期及天数时按单程处理。按出发日切换车次命名规则。按币种分别比较，仅将 `priceComplete: true` 的完整价格计入合计。 |
+| `travel_search_stays` | 道旅返回的 `nightlyPrice` 是每晚均价，`totalPrice` 是全程总价。入住日期、晚数、金额和币种无法核实时保留原始线索，避免把每晚均价当作总价。 |
+| `travel_search_attractions` | 区分请求日期 `requestedDate` 和实际起价日期 `priceDate`。标记 `startingPrice` 或 `priceComplete: false` 的价格需要另行核实。 |
+| `travel_search_places` | 飞猪 POI 搜索，按供应商返回提供名称、地址和票务信息。 |
+| `travel_map_geocode`、`travel_map_reverse_geocode`、`travel_map_search_places`、`travel_map_directions` | 读取 `coordinateSystem` 和 `fallbackFrom`。高德为 GCJ-02，OSM 为 WGS-84。地理编码与路线查询应使用同一来源。OSM 公交耗时标为 `estimated`，不能作换乘指引。 |
+| `travel_trip_discover`、`travel_trip_search` | 先向 [Trip.com 官方端点](https://ext-agent-api.trip.com/mcp) 发现只读能力，按返回的 `inputSchema` 提交公开查询条件。只允许酒店、机票、铁路、租车搜索。工具列表为空时不可提供 Trip.com 报价。 |
+
+12306 社区 MCP、飞猪 CLI 和途牛 CLI 版本固定在本包及独立服务各自的依赖清单。服务端可设置 `FLYAI_API_KEY`、`TUNIU_API_KEY`、`DIDA_API_KEY`、`AMAP_API_KEY`。飞猪有无密钥试用模式，结果取决于上游。macOS 可执行 `pnpm build:mapkit` 启用本地 Apple MapKit。可分别设置 `TRAVEL_12306_MCP_URL`、`TRAVEL_OTA_MCP_URL`、`TRAVEL_DIDA_MCP_URL` 指向可信独立服务的完整 `/mcp` 地址。
+
+Duffel 默认关闭。需在服务端同时设置 `TRAVEL_ENABLE_DUFFEL=1`、`DUFFEL_API_KEY`，且查询显式传 `travelTypes: ['flight'], sources: ['duffel']`。优先传大写三位 IATA 代码。仅调用官方[地点建议](https://duffel.com/docs/api/v2/places/get-place-suggestions)和[机票报价](https://duffel.com/docs/api/offer-requests/create-offer-request)，按 1 位成人经济舱单程查询。展示各航段实际承运方及原币种，报价可能过期。
+
+## 独立运行
+
+以下命令在本包目录执行。将服务配置放在本包未跟踪的 `.env`，勿将密钥写入前端或版本库。直接引入包时由宿主加载配置。
+
+```sh
+# 可选。生成调试台静态文件，网关与镜像均可复用
+pnpm console:install
+pnpm console:build
+
+# 方式一。单个 HTTP 网关，默认使用本地供应商
+PORT=4189 pnpm gateway
+
+# 方式二。独立 stdio 数据服务，客户端直接执行此命令
+node scripts/stdio-bridge.mjs
+
+# 方式三。四个独立 HTTP 服务，可运行自检后停止
+pnpm start
+pnpm smoke
+pnpm stop
+
+# 方式四。Docker Compose，打包前可先构建调试台
+docker compose up -d --build
+docker compose down
+```
+
+四服务默认使用本机 4176（OTA）、4177（铁路）、4178（酒店）、4179（聚合网关）端口。只需连接聚合网关的 `/mcp`，调试台在 `/`。设置 `TRAVEL_MCP_TOKEN` 后，`/mcp` 和 `/api/*` 要求 Bearer 鉴权。不要公开暴露下游独立服务。日志与进程文件保存在本包 `.run`。月度本地限额见 [config.yml](./config.yml)，默认进程内统计，可通过 `TRAVEL_USAGE_FILE` 指定可写文件。四服务本机模式默认使用 `.run/usage.json`，容器默认使用临时文件，重建后清空。
+
+## 验证
+
+- `pnpm test` 运行离线测试。调试台已构建时会验证静态资源服务。
+- `pnpm smoke` 检查本机四服务的工具列表。`node scripts/smoke.mjs --call` 会实际查询站点和酒店，可能消耗配额。
+- `pnpm smoke:trip` 实际发现官方能力，退出码 2 表示已连接但没有开放的只读工具。
+- `npm --prefix console run typecheck` 检查调试台类型。构建后可运行 `pnpm smoke:console`，它会启动本机 Chrome，仅访问临时本地服务，使用固定样例验证鉴权、酒店总价、门票日期、停服提示和手机布局。macOS 下由 Codex 运行时，先按本机开发约定为此浏览器命令申请沙盒外执行。

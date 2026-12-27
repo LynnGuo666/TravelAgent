@@ -12,3 +12,14 @@ deploy/ota-mcp
 deploy/rail-mcp
 deploy/dida-mcp
 deploy/mapkit-mcp
+
+**/.run
+**/.env*
+**/dist
+**/*.tsbuildinfo
+**/*.log
+mcp-config.json
+opencode.json*
+
+!console/dist
+!console/dist/**
