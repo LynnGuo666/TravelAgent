@@ -5,7 +5,7 @@
  *   node scripts/smoke.mjs          # 只列工具
  *   node scripts/smoke.mjs --call   # 额外验证真实数据（道旅 + 12306 站点）
  */
-import { parseMcpResponse } from '../server/mcp-response.mjs';
+import { origins, requestSample, sampleCount } from './gateway-sample.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -27,12 +27,15 @@ function loadEnv() {
 }
 loadEnv();
 
-const endpoints = [
-  { name: 'ota', base: 'http://127.0.0.1:4176', url: 'http://127.0.0.1:4176/mcp', expect: 6 },
-  { name: 'rail', base: null, url: 'http://127.0.0.1:4177/mcp', expect: 8 },
-  { name: 'dida', base: 'http://127.0.0.1:4178', url: 'http://127.0.0.1:4178/mcp', expect: 1 },
-  { name: 'data', base: 'http://127.0.0.1:4179', url: 'http://127.0.0.1:4179/mcp', expect: 10 },
-];
+const expected = {
+  ota: ['flyai_search_flight', 'flyai_search_train', 'flyai_search_poi', 'tuniu_search_flight', 'tuniu_search_train', 'tuniu_search_ticket'],
+  rail: ['get-current-date', 'get-stations-code-in-city', 'get-station-code-of-citys', 'get-station-code-by-names',
+    'get-station-by-telecode', 'get-tickets', 'get-interline-tickets', 'get-train-route-stations'],
+  dida: ['dida_search_hotels'],
+  data: ['travel_trip_discover', 'travel_trip_search', 'travel_search_transport', 'travel_search_stays',
+    'travel_search_attractions', 'travel_search_places', 'travel_map_geocode', 'travel_map_reverse_geocode',
+    'travel_map_search_places', 'travel_map_directions'],
+};
 
 // 12306-mcp 是第三方二进制，没有 /health，直接读它的依赖版本。
 const railVersion = (() => {
@@ -42,57 +45,41 @@ const railVersion = (() => {
   } catch { return '12306-mcp'; }
 })();
 
-async function serviceVersion(endpoint) {
-  if (!endpoint.base) return railVersion;
+async function serviceVersion(service) {
+  if (service === 'rail') return railVersion;
   try {
-    const response = await fetch(`${endpoint.base}/health`, { signal: AbortSignal.timeout(2000) });
+    const response = await fetch(`${origins[service]}/health`, { redirect: 'error', signal: AbortSignal.timeout(2000) });
     if (!response.ok) return '-';
     const health = await response.json();
-    return `v${health.version}${health.revision ? ` (${health.revision})` : ''}`;
+    if (!/^\d+\.\d+\.\d+(-dev)?$/.test(health?.version)) return '-';
+    return `v${health.version}${/^[a-f0-9]{7,40}(-dirty)?$/.test(health.revision) ? ` (${health.revision})` : ''}`;
   } catch { return '-'; }
 }
 
-const credHeaders = (url, body) => {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-  if (url.includes(':4179/') && process.env.TRAVEL_MCP_TOKEN) headers.Authorization = 'Bearer ' + process.env.TRAVEL_MCP_TOKEN;
-  if (body.params?.name === 'dida_search_hotels' && process.env.DIDA_API_KEY) headers['X-Dida-Key'] = process.env.DIDA_API_KEY;
-  return headers;
-};
-
-async function rpc(url, body) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: credHeaders(url, body),
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
-  });
-  const text = await response.text();
-  if (!text.trim()) return null;
-  return parseMcpResponse(text, body.id);
-}
-
 let failures = 0;
-
-for (const endpoint of endpoints) {
+for (const [service, required] of Object.entries(expected)) {
   try {
-    const data = await rpc(endpoint.url, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
-    const tools = data?.result?.tools ?? [];
-    const mark = tools.length === endpoint.expect ? '✅' : '⚠️';
-    if (tools.length !== endpoint.expect) failures += 1;
-    const version = await serviceVersion(endpoint);
-    console.log(`${mark} ${endpoint.name.padEnd(5)} ${version.padEnd(22)} ${tools.length}/${endpoint.expect} 工具  ${tools.map(t => t.name).join(', ')}`);
+    const { tools } = await requestSample(service, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    if (!Array.isArray(tools)) throw new Error('缺少 MCP 工具列表');
+    const missing = required.filter(name => !tools.some(tool => tool?.name === name));
+    const valid = !missing.length && tools.length === required.length;
+    if (!valid) failures += 1;
+    const version = await serviceVersion(service);
+    const detail = valid ? required.join(', ') : missing.length ? '缺少 ' + missing.join(', ') : '存在额外工具';
+    console.log(`${valid ? '✅' : '⚠️'} ${service.padEnd(5)} ${version.padEnd(22)} ${tools.length}/${required.length} 工具  ${detail}`);
   } catch (error) {
     failures += 1;
-    console.log(`❌ ${endpoint.name.padEnd(5)} 连接失败：${error.message}`);
+    console.log(`❌ ${service.padEnd(5)} ${error.message}`);
   }
 }
 
 if (process.argv.includes('--call')) {
   console.log('\n--- 真实查询 ---');
+  const stay = { city: '深圳', area: '南山', checkInDate: nextWeek(), stayNights: 1, size: 3 };
   const tests = [
     {
       label: '12306 站点字典（上海/杭州）',
-      url: 'http://127.0.0.1:4177/mcp',
+      service: 'rail',
       body: {
         jsonrpc: '2.0', id: 2, method: 'tools/call',
         params: { name: 'get-station-code-of-citys', arguments: { citys: '上海|杭州' } },
@@ -100,36 +87,31 @@ if (process.argv.includes('--call')) {
     },
     {
       label: '道旅酒店（深圳南山 1 晚）',
-      url: 'http://127.0.0.1:4178/mcp',
+      service: 'dida',
       body: {
         jsonrpc: '2.0', id: 3, method: 'tools/call',
         params: {
           name: 'dida_search_hotels',
-          arguments: { city: '深圳', area: '南山', checkInDate: nextWeek(), stayNights: 1, size: 3 },
+          arguments: stay,
         },
       },
     },
     {
       label: '聚合层（深圳南山住宿）',
-      url: 'http://127.0.0.1:4179/mcp',
+      service: 'data',
       body: {
         jsonrpc: '2.0', id: 4, method: 'tools/call',
         params: {
           name: 'travel_search_stays',
-          arguments: { city: '深圳', area: '南山', checkInDate: nextWeek(), stayNights: 1 },
+          arguments: stay,
         },
       },
     },
   ];
   for (const test of tests) {
     try {
-      const data = await rpc(test.url, test.body);
-      if (data?.error) throw new Error(data.error.message);
-      if (data?.result?.isError) throw new Error(data.result.content?.[0]?.text || '工具返回错误');
-      const text = data?.result?.content?.[0]?.text ?? '';
-      const value = JSON.parse(text);
-      if (value.ok === false || value.configured === false) throw new Error('数据源未就绪');
-      const count = value.count ?? value.hotelInformationList?.length ?? Object.keys(value).length;
+      const result = await requestSample(test.service, test.body);
+      const count = sampleCount(test.service, result);
       console.log(`✅ ${test.label}（${count} 条）`);
     } catch (error) {
       failures += 1;
