@@ -33,13 +33,24 @@ export function Dialog({ title, children, onClose, pending, drawer }: DialogProp
       ref={ref}
       className={drawer ? 'modal drawer' : 'modal'}
       aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); if (!pending) onClose() }}
-      onClick={event => { if (event.target === event.currentTarget && !pending) onClose() }}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!pending) onClose()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !pending) onClose()
+      }}
     >
       <div className="dialog-body">
         <div className="dialog-top">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" onClick={onClose} className="icon-button" disabled={pending} aria-label="关闭">
+          <button
+            type="button"
+            onClick={onClose}
+            className="icon-button"
+            disabled={pending}
+            aria-label="关闭"
+          >
             <X size={19} />
           </button>
         </div>
@@ -69,8 +80,14 @@ export function Unavailable({ reason, retry }: { reason: string; retry?: () => v
       <h1>暂时无法打开行程</h1>
       <p role="alert">{reason}</p>
       <div className="dialog-actions">
-        {retry && <button className="button secondary" type="button" onClick={retry}>重试</button>}
-        <a className="button primary" href="/">返回首页 <ArrowRight size={16} /></a>
+        {retry && (
+          <button className="button secondary" type="button" onClick={retry}>
+            重试
+          </button>
+        )}
+        <a className="button primary" href="/">
+          返回首页 <ArrowRight size={16} />
+        </a>
       </div>
     </section>
   )

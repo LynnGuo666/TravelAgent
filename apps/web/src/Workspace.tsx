@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  BookOpen, Check, CircleCheck, History, List, MessageCircle,
-  PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Share2, X,
+  BookOpen,
+  Check,
+  CircleCheck,
+  History,
+  List,
+  MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RotateCcw,
+  Share2,
+  X,
 } from 'lucide-react'
 import { TravelApiError, type Action, type Snapshot, type TravelClient, type Trip } from '@travel/sdk'
+import { BudgetShortcut } from './BudgetShortcut'
 import { TravelPage } from '@travel/travel-ui'
 import '@travel/travel-ui/styles.css'
 import { errorMessage, newKey, type Config } from './client'
@@ -18,9 +29,14 @@ type Props = { id: string; api: TravelClient; config: Config }
 
 export default function Workspace(props: Props) {
   const context = useTrip(props.id, props.api)
-  if (!context.trip) return context.failure
-    ? <Unavailable reason={context.failure} retry={context.refresh} />
-    : <main className="center-state" aria-busy="true"><Spinner /></main>
+  if (!context.trip)
+    return context.failure ? (
+      <Unavailable reason={context.failure} retry={context.refresh} />
+    ) : (
+      <main className="center-state" aria-busy="true">
+        <Spinner />
+      </main>
+    )
   return <Desk {...props} {...context} trip={context.trip} />
 }
 
@@ -97,10 +113,15 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
     return write(async () => {
       const body = JSON.stringify({ message, revision })
       if (lastSubmission.current?.body !== body) lastSubmission.current = { body, key: newKey() }
-      const task = await api.sendMessage(id, { message, revision }, { idempotencyKey: lastSubmission.current.key })
+      const task = await api.sendMessage(
+        id,
+        { message, revision },
+        { idempotencyKey: lastSubmission.current.key },
+      )
       lastSubmission.current = null
       publish({
-        ...trip, task,
+        ...trip,
+        task,
         messages: [...trip.messages, { role: 'user', content: message, createdAt: task.createdAt }],
       })
       await refresh()
@@ -143,10 +164,12 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
     setTab('plan')
     requestAnimationFrame(() => {
       const blocks = documentArea.current?.querySelectorAll<HTMLElement>('[data-travel-block]') || []
-      Array.from(blocks).find(block => block.dataset.travelBlock === blockId)?.scrollIntoView({
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-        block: 'start',
-      })
+      Array.from(blocks)
+        .find((block) => block.dataset.travelBlock === blockId)
+        ?.scrollIntoView({
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: 'start',
+        })
     })
   }
 
@@ -155,84 +178,192 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
       <header className="workspace-nav">
         <div className="workspace-brand">
           <Brand compact />
-          <button className="icon-button" type="button" onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!collapsed}>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
+            aria-expanded={!collapsed}
+          >
             {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
           </button>
         </div>
         <nav aria-label="行程工具">
-          <a className="button" href="/" aria-label="新建行程"><Plus size={18} /><span>新建行程</span></a>
-          <button className="button" type="button" onClick={() => setPanel('history')} disabled={!trip.page || pending} aria-label="历史版本">
-            <History size={18} /><span>历史版本</span>
+          <a className="button" href="/" aria-label="新建行程">
+            <Plus size={18} />
+            <span>新建行程</span>
+          </a>
+          <button
+            className="button"
+            type="button"
+            onClick={() => setPanel('history')}
+            disabled={!trip.page || pending}
+            aria-label="历史版本"
+          >
+            <History size={18} />
+            <span>历史版本</span>
           </button>
-          <button className="button primary" type="button" onClick={() => setPanel('share')} disabled={!!preview}>
-            <Share2 size={16} />分享
+          <button
+            className="button primary"
+            type="button"
+            onClick={() => setPanel('share')}
+            disabled={!!preview}
+          >
+            <Share2 size={16} />
+            分享
           </button>
         </nav>
       </header>
 
       <nav className="mobile-tabs" aria-label="工作区">
         <button type="button" aria-pressed={tab === 'chat'} onClick={() => setTab('chat')}>
-          {outlineOnly ? <><List size={16} />目录</> : <><MessageCircle size={16} />对话</>}
+          {outlineOnly ? (
+            <>
+              <List size={16} />
+              目录
+            </>
+          ) : (
+            <>
+              <MessageCircle size={16} />
+              对话
+            </>
+          )}
         </button>
         <button type="button" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}>
-          <BookOpen size={16} />行程
+          <BookOpen size={16} />
+          行程
         </button>
       </nav>
       {(error || failure) && (
-        <Notice>{error || failure}
-          <button type="button" onClick={() => { setError(''); void refresh() }}>重新加载</button>
+        <Notice>
+          {error || failure}
+          <button
+            type="button"
+            onClick={() => {
+              setError('')
+              void refresh()
+            }}
+          >
+            重新加载
+          </button>
         </Notice>
       )}
-      {toast && <span role="status" className="toast"><CircleCheck size={17} />{toast}</span>}
+      {toast && (
+        <span role="status" className="toast">
+          <CircleCheck size={17} />
+          {toast}
+        </span>
+      )}
 
       <div className="workspace-body">
         <Conversation
-          trip={trip} page={page} busy={busy} pending={pending} aiConfigured={config.aiConfigured} preview={!!preview}
-          onJump={jumpTo} onCancel={cancel} onSend={send} onPlan={() => setTab('plan')}
+          trip={trip}
+          page={page}
+          busy={busy}
+          pending={pending}
+          aiConfigured={config.aiConfigured}
+          preview={!!preview}
+          onJump={jumpTo}
+          onCancel={cancel}
+          onSend={send}
+          onPlan={() => setTab('plan')}
         />
         <div className="plan-panel">
           {preview && (
             <div className="preview-banner">
-              <span>预览 V{preview.version.revision}{preview.confirmed ? ' · 已确认' : ''}</span>
-              <button className="button" type="button" onClick={() => view(null)} disabled={pending}><X size={16} />回到当前</button>
+              <span>
+                预览 V{preview.version.revision}
+                {preview.confirmed ? ' · 已确认' : ''}
+              </span>
+              <button className="button" type="button" onClick={() => view(null)} disabled={pending}>
+                <X size={16} />
+                回到当前
+              </button>
             </div>
           )}
           <section className="document" aria-label="旅行方案" ref={documentArea}>
-            {page
-              ? <article>
-                  <TripHeading page={page} demo={trip.demo} />
-                  <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
-                </article>
-              : <Waiting task={task} />}
+            {page ? (
+              <article>
+                <TripHeading page={page} demo={trip.demo} />
+                <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
+              </article>
+            ) : (
+              <Waiting task={task} />
+            )}
           </section>
 
           {(page || busy) && (
             <footer className="plan-bar">
               {busy ? (
                 <>
-                  <span className="plan-state" role="status"><Spinner />{task?.progress || '正在规划'}</span>
-                  <button className="button secondary" type="button" disabled={pending} onClick={cancel}>停止规划</button>
+                  <span className="plan-state" role="status">
+                    <Spinner />
+                    {task?.progress || '正在规划'}
+                  </span>
+                  <button className="button secondary" type="button" disabled={pending} onClick={cancel}>
+                    停止规划
+                  </button>
                 </>
               ) : preview ? (
                 <>
                   <span className="plan-state">历史版本 · 仅供查看</span>
-                  <button className="button primary" type="button" disabled={pending} onClick={() => setApproval({ action: 'restore', revision })}>
-                    <RotateCcw size={16} />恢复此版本
+                  <button
+                    className="button primary"
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setApproval({ action: 'restore', revision })}
+                  >
+                    <RotateCcw size={16} />
+                    恢复此版本
                   </button>
                 </>
               ) : (
                 <>
-                  <span className="plan-state">
-                    {pending ? <><Spinner />保存中</> : <><Check size={16} />已保存 · V{revision}</>}
-                  </span>
+                  <div className="plan-info">
+                    {page && <BudgetShortcut page={page} onJump={jumpTo} />}
+                    <span className="plan-state">
+                      {pending ? (
+                        <>
+                          <Spinner />
+                          保存中
+                        </>
+                      ) : (
+                        <>
+                          <Check size={16} />
+                          已保存 · V{revision}
+                        </>
+                      )}
+                    </span>
+                  </div>
                   <div className="plan-actions">
-                    {!trip.demo && <button className="button adjust" type="button" onClick={() => { setTab('chat'); setCollapsed(false) }}>
-                      <MessageCircle size={16} />调整
-                    </button>}
-                    {trip.confirmed
-                      ? <span className="confirmed"><CircleCheck size={17} />已确认行程</span>
-                      : <button type="button" disabled={pending} onClick={() => setApproval({ action: 'confirm', revision })} className="button primary">确认行程</button>}
+                    {!trip.demo && (
+                      <button
+                        className="button adjust"
+                        type="button"
+                        onClick={() => {
+                          setTab('chat')
+                          setCollapsed(false)
+                        }}
+                      >
+                        <MessageCircle size={16} />
+                        调整
+                      </button>
+                    )}
+                    {trip.confirmed ? (
+                      <span className="confirmed">
+                        <CircleCheck size={17} />
+                        已确认行程
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => setApproval({ action: 'confirm', revision })}
+                        className="button primary"
+                      >
+                        确认行程
+                      </button>
+                    )}
                   </div>
                 </>
               )}
@@ -241,15 +372,24 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         </div>
       </div>
 
-      {panel === 'history' && <HistoryDialog api={api} trip={trip} onView={view} onClose={() => setPanel(null)} />}
+      {panel === 'history' && (
+        <HistoryDialog api={api} trip={trip} onView={view} onClose={() => setPanel(null)} />
+      )}
       {panel === 'share' && <ShareDialog url={trip.url} onClose={() => setPanel(null)} />}
       {approval && (
-        <Dialog title={approval.action === 'restore' ? '恢复此版本？' : '确认这份行程？'} onClose={() => setApproval(null)}>
-          <p>{approval.action === 'restore'
-            ? '将用当前预览的内容生成一个新版本，以前的行程仍可在历史版本中查看。'
-            : '旅笺会记录你的选择，不会预订或扣款。出发前请在供应商页面核对具体票价和余量。'}</p>
+        <Dialog
+          title={approval.action === 'restore' ? '恢复此版本？' : '确认这份行程？'}
+          onClose={() => setApproval(null)}
+        >
+          <p>
+            {approval.action === 'restore'
+              ? '将用当前预览的内容生成一个新版本，以前的行程仍可在历史版本中查看。'
+              : '旅笺会记录你的选择，不会预订或扣款。出发前请在供应商页面核对具体票价和余量。'}
+          </p>
           <div className="dialog-actions">
-            <button className="button secondary" type="button" onClick={() => setApproval(null)}>取消</button>
+            <button className="button secondary" type="button" onClick={() => setApproval(null)}>
+              取消
+            </button>
             <button className="button primary" type="button" onClick={approve} disabled={disabled}>
               {approval.action === 'restore' ? '确定恢复' : '确认选择'}
             </button>

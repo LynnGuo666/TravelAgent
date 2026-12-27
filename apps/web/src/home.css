@@ -123,3 +123,9 @@
   padding: 26px; border: 1px solid var(--line); box-shadow: 0 10px 32px #123e3309;
 }
 .login .button { width: 100%; margin-top: 8px; }
+@media (max-width: 360px) {
+  .home-nav { padding-inline: 11px; }
+  .home-nav .button { font-size: 12px; padding-inline: 6px; }
+  .home-nav .button.secondary { padding-inline: 9px; }
+  .home-nav .icon-button { min-width: 34px; }
+}

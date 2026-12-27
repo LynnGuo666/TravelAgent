@@ -5,14 +5,39 @@ import { Spinner } from './primitives'
 
 export function TripHeading({ page, demo }: { page: Page; demo: boolean }) {
   const { startDate, endDate } = page
-  const dates = [startDate, endDate && endDate !== startDate ? endDate : ''].filter(Boolean).join(' – ')
+  const dates = [
+    startDate,
+    endDate && endDate !== startDate
+      ? startDate?.slice(0, 4) === endDate.slice(0, 4)
+        ? endDate.slice(5)
+        : endDate
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' – ')
+    .replaceAll('-', '.')
   return (
     <header className="trip-heading">
-      {demo && <p className="sample-note">示例行程 · 仅供体验，价格与余票不代表实时查询结果</p>}
       <div className="trip-meta">
-        {page.destination && <span><MapPin size={15} />{page.destination}</span>}
-        {dates && <span><CalendarDays size={15} />{dates}</span>}
-        {page.travellers && <span><Users size={15} />{page.travellers} 人</span>}
+        {demo && <span className="sample-note">示例行程</span>}
+        {page.destination && (
+          <span>
+            <MapPin size={15} />
+            {page.destination}
+          </span>
+        )}
+        {dates && (
+          <span>
+            <CalendarDays size={15} />
+            {dates}
+          </span>
+        )}
+        {page.travellers && (
+          <span>
+            <Users size={15} />
+            {page.travellers} 人
+          </span>
+        )}
       </div>
       <h1>{page.title}</h1>
       {page.subtitle && <p className="trip-subtitle">{page.subtitle}</p>}

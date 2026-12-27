@@ -23,21 +23,39 @@ export function ShareDialog({ url, onClose }: { url: string; onClose: () => void
   return (
     <Dialog title="分享行程" onClose={onClose}>
       <p>拥有链接的人可以查看对话、修改和确认这份行程，后续调整也会同步。请只分享给信任的人。</p>
-      <label className="field">协作链接
-        <input ref={link} type="text" value={url} readOnly onFocus={event => event.target.select()} />
+      <label className="field">
+        协作链接
+        <input ref={link} type="text" value={url} readOnly onFocus={(event) => event.target.select()} />
       </label>
       {status === 'manual' && <Notice>浏览器无法自动复制，请手动复制链接。</Notice>}
       <div className="dialog-actions">
-        <button className="button secondary" type="button" onClick={onClose}>关闭</button>
+        <button className="button secondary" type="button" onClick={onClose}>
+          关闭
+        </button>
         <button className="button primary" type="button" onClick={copy}>
-          {status === 'copied' ? <><Check size={16} />已复制</> : <><ClipboardCopy size={16} />复制链接</>}
+          {status === 'copied' ? (
+            <>
+              <Check size={16} />
+              已复制
+            </>
+          ) : (
+            <>
+              <ClipboardCopy size={16} />
+              复制链接
+            </>
+          )}
         </button>
       </div>
     </Dialog>
   )
 }
 
-export function HistoryDialog({ api, trip, onClose, onView }: {
+export function HistoryDialog({
+  api,
+  trip,
+  onClose,
+  onView,
+}: {
   api: TravelClient
   trip: Trip
   onClose: () => void
@@ -51,9 +69,14 @@ export function HistoryDialog({ api, trip, onClose, onView }: {
 
   useEffect(() => {
     const controller = new AbortController()
-    api.listVersions(id, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setVersions(data.versions)
-    }).catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)) })
+    api
+      .listVersions(id, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setVersions(data.versions)
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(errorMessage(error))
+      })
     return () => {
       controller.abort()
       request.current?.abort()
@@ -84,7 +107,7 @@ export function HistoryDialog({ api, trip, onClose, onView }: {
       {!versions && !error && <Spinner />}
       {versions?.length === 0 && <p>还没有保存的版本。</p>}
       <ol className="versions">
-        {versions?.map(item => (
+        {versions?.map((item) => (
           <li key={item.revision}>
             <button type="button" disabled={pending !== null} onClick={() => open(item.revision)}>
               <div>

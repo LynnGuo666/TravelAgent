@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isTerminal, type TravelClient, type Trip } from '@travel/sdk'
+import { isTerminal, TravelApiError, type TravelClient, type Trip } from '@travel/sdk'
 import { errorMessage } from './client'
 
 /** Keep the published page visible while a follow-up runs. A revision can also
@@ -26,9 +26,19 @@ export function useTrip(id: string, api: TravelClient) {
       if (controller.signal.aborted) return
       const last = current.current
       if (last && next.revision < last.revision) return
+      // A published revision is immutable. Keeping its reference preserves the
+      // user's map position, even when an update rerenders the conversations.
+      if (last && next.revision === last.revision) next.page = last.page
       publish(next)
     } catch (error) {
-      if (!controller.signal.aborted) setFailure(errorMessage(error))
+      if (controller.signal.aborted) return
+      if (error instanceof TravelApiError && [401, 403, 404].includes(error.status)) {
+        current.current = null
+        setTrip(undefined)
+      }
+      setFailure(errorMessage(error))
+    } finally {
+      if (fetchRef.current === controller) fetchRef.current = null
     }
   }, [api, id, publish])
 
@@ -40,7 +50,9 @@ export function useTrip(id: string, api: TravelClient) {
   }, [refresh])
 
   useEffect(() => {
-    const check = () => { if (document.visibilityState === 'visible') void refresh() }
+    const check = () => {
+      if (document.visibilityState === 'visible' && !fetchRef.current) void refresh()
+    }
     const timer = setInterval(check, taskId ? 9000 : 20000)
     document.addEventListener('visibilitychange', check)
     return () => {
