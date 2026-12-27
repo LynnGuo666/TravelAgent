@@ -55,19 +55,50 @@ describe("页面消费统一行程数据", () => {
     expect(html).toContain("查询价小计</span><strong>¥217")
     expect(html).not.toContain("¥434")
   })
-  it("整段酒店核价说明在单选框外完整展开，卡面保留合计、来源和多间房提醒", () => {
+  it("整段酒店卡面保留合计和地址，单选框外展开来源、查价说明和多间房提醒", () => {
     const note = "每晚参考价 108.5 CNY · 2晚总价 217 CNY · 需提前一天确认"
     const html = render([{
       type: "choices", id: "hotel", title: "住宿", kind: "stay",
-      options: [{ id: "lake", title: "湖边酒店", quote: { ...quote, note }, url: "https://example.test/hotel" }],
+      options: [{ id: "lake", title: "湖边酒店", subtitle: "西湖路 1 号", quote: { ...quote, note },
+        description: "出门即可散步", url: "https://example.test/hotel" }],
     }], true)
     const [card, rest] = html.split("</label>")
-    expect(card).toMatch(/¥217.*2 晚合计.*酒店示例.*14:02 北京时间/)
-    expect(card).not.toContain("<details")
+    expect(card).toMatch(/¥217.*2 晚合计.*西湖路 1 号/)
+    expect(card).not.toMatch(/<details|酒店示例|14:02 北京时间|出门即可散步|108.5 CNY/)
     expect(rest).toContain('<details class="tj-stay-details"><summary>')
-    expect(rest).toMatch(/核价详情.*多间房请另核总价.*<\/summary>/)
+    expect(rest).toMatch(/核价详情.*<\/summary>.*出门即可散步.*酒店示例.*14:02 北京时间.*多间房请另核总价/)
     expect(rest).toContain(note)
-    expect(rest).toMatch(/<\/details>.*查看来源/)
+    expect(rest).toMatch(/href="https:\/\/example.test\/hotel".*查看来源.*<\/details>/)
+  })
+  it("精简车次仍可读取席别和余票，长描述与报价证据只在详情展开", () => {
+    const html = render([{
+      type: "choices", kind: "transport", id: "out", title: "去程", selectedId: "train", options: [{
+        id: "train", title: "T1341", recommended: true, subtitle: "二等座 · 有", tags: ["53 分钟"],
+        origin: "上海虹桥", destination: "杭州东", description: "到站后可乘地铁",
+        departureAt: "2027-01-05T07:08:00", arrivalAt: "2027-01-05T08:01:00",
+        quote: { ...quote, source: "12306", amount: 65, basis: "person", note: "预订前请验价" },
+      }],
+    }], true)
+    const [visible, detail] = html.split("</summary>")
+    expect(visible).toMatch(/data-selected="true".*type="radio".*checked=""/)
+    expect(visible).toMatch(/T1341.*推荐.*53 分钟.*¥65.*每人.*07:08.*上海虹桥.*08:01.*杭州东/)
+    const fare = visible?.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(fare).toBeTruthy()
+    expect(visible).toContain('id="' + fare + '">二等座 · 有')
+    expect(visible).not.toMatch(/到站后可乘地铁|12306|预订前请验价/)
+    expect(detail).toMatch(/到站后可乘地铁.*12306.*预订前请验价/)
+  })
+  it("重复的酒店名称和多间房提示各显示一次，外部地图入口仍提示位置精度", () => {
+    const html = render([{
+      type: "choices", id: "hotel", title: "住宿", kind: "stay", options: [{
+        id: "stay", title: "湖边酒店", subtitle: "湖边酒店", point: { name: "湖边酒店", lat: 30, lng: 120 },
+        quote: { ...quote, note: "按一份住宿报价计算，多间房合计待核实" },
+      }],
+    }])
+    expect(html).not.toContain("tj-subtitle")
+    expect(html.match(/多间房/g)).toHaveLength(1)
+    expect(html).toMatch(/<\/details>.*在 OpenStreetMap 查看湖边酒店的大致位置，坐标系未确认.*大致位置/)
+    expect(html).not.toContain("<span>湖边酒店")
   })
   it("缺价、错日及信息不全的住宿保留原文提示，无须展开", () => {
     const html = render([{
@@ -86,6 +117,7 @@ describe("页面消费统一行程数据", () => {
         type: "choices", id: "ticket", title: "门票", kind: "ticket", selectedId: "one",
         options: [{ id: "one", title: "门票", quote: {
           ...quote, status: "starting", basis: "ticket", visitDate: "2027-01-05", date: "2027-01-15", amount: 458,
+          note: "这是区间起价",
         } }],
       },
       {
@@ -98,6 +130,7 @@ describe("页面消费统一行程数据", () => {
     expect(html).toContain("2027-01-05")
     expect(html).toContain("起价对应")
     expect(html).toContain("2027-01-15")
+    expect(html).toMatch(/计划游玩.*2027-01-05.*起价对应.*2027-01-15.*<\/label>.*<\/summary>.*这是区间起价/)
     expect(html).toContain("待核实")
     expect(html).toContain("暂无可计入的报价")
     expect(html).not.toContain("Invalid Date")
