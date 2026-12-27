@@ -22,7 +22,38 @@ function pointOf(value, label) {
   return {
     lat: number(value.lat, `${label}纬度`, -90, 90),
     lng: number(value.lng, `${label}经度`, -180, 180),
+    ...(value.coordinateSystem !== undefined && { coordinateSystem: value.coordinateSystem }),
   };
+}
+
+// Match deploy/mapkit-mcp/main.swift's coordinateNote() contract. These
+// bounds only decide which requests the native helper can handle. They do
+// not infer a missing coordinate system or convert the input coordinates.
+function supportsSystem(id, system, points) {
+  if (id === 'amap') return system === 'GCJ-02';
+  if (id === 'osm') return system === 'WGS-84';
+  if (id !== 'mapkit') return false;
+  return points.every(({ lat, lng }) => {
+    const gcj = lat >= 18 && lat <= 53.6 && lng >= 73.5 && lng <= 135.1;
+    return system === (gcj ? 'GCJ-02' : 'WGS-84');
+  });
+}
+
+function coordinatePlan(order, points, common) {
+  const declared = [common, ...points.map(p => p.coordinateSystem)].filter(value => value !== undefined);
+  if (!declared.length) return { preferred: order, inputCoordinateSystem: null };
+  const systems = new Set(declared.map(parseCoordinateSystem));
+  if (systems.has(null)) throw new Error('坐标系无效，请按来源填写 GCJ-02 或 WGS-84');
+  if (systems.size > 1 || (common === undefined && declared.length !== points.length)) {
+    throw new Error('起点、终点和途经点的坐标系不一致或标记不全，请使用同一来源重新定位');
+  }
+  const [inputCoordinateSystem] = systems;
+  const preferred = order.filter(id => supportsSystem(id, inputCoordinateSystem, points));
+  if (!preferred.length) {
+    const via = points.length > 2 ? '途经点仅支持高德驾车路线。' : '';
+    throw new Error(`没有已启用且支持 ${inputCoordinateSystem} 坐标系的地图来源。${via}请使用可用来源重新定位`);
+  }
+  return { preferred, inputCoordinateSystem };
 }
 
 // The native helper can return e.g. “GCJ-02（与高德同源…）” or “WGS-84”.
@@ -159,11 +190,15 @@ const defaultProviders = {
 // auto 模式的通用兜底骨架：按 preferred 顺序依次尝试，全部失败时把每个来源的错误合并抛出。
 // 成功时补 fallbackFrom / fallbackError，前端用同一个 badge 展示。
 // call 是 provider → 调用函数的映射；mapkit / osm 额外要求可用性检查。
-async function withFallback({ preferred, call, available = {}, direction = false }) {
+async function withFallback({ preferred, call, available = {}, direction = false, inputCoordinateSystem }) {
   if (!preferred.length) throw new Error('没有已启用且支持该查询的地图来源');
   const failures = [];
   const finish = value => ({
     ...value,
+    ...(inputCoordinateSystem !== undefined && { inputCoordinateSystem }),
+    ...(inputCoordinateSystem === null && {
+      warnings: [...(value.warnings || []), '输入坐标系未确认，结果可能偏移。请重新定位并沿用原始坐标系。'],
+    }),
     ...(failures.length ? {
       fallbackFrom: failures.map(item => item.provider).join(' → '),
       fallbackError: failures.map(item => item.error).join('; ').slice(0, 240),
@@ -179,14 +214,19 @@ async function withFallback({ preferred, call, available = {}, direction = false
     const fn = call[provider];
     if (!fn) continue;
     try {
-      return finish(await fn());
+      const value = await fn();
+      if (inputCoordinateSystem && value?.coordinateSystem !== inputCoordinateSystem) {
+        throw new Error('地图返回的坐标系与输入不一致或未标明');
+      }
+      return finish(value);
     } catch (error) {
       failures.push({ provider, error: String(error?.message || `${LABELS[provider]}查询失败`).slice(0, 160) });
     }
   }
 
   // 全部失败：把每个来源的原因都带出来，否则只看最后一条会误判成「高德没问题」。
-  throw new Error(failures.map(item => `${LABELS[item.provider]}：${item.error}`).join('；').slice(0, 300));
+  const details = failures.map(item => `${LABELS[item.provider]}：${item.error}`).join('；').slice(0, 300);
+  throw new Error(inputCoordinateSystem ? details + '。如果更换坐标系，请先重新定位。' : details);
 }
 
 const LABELS = { amap: '高德', mapkit: 'MapKit', osm: 'OSM' };
@@ -219,9 +259,10 @@ export function createMapHandlers(providers = defaultProviders, policy) {
     travel_map_reverse_geocode: async (input, credentials = {}) => {
       const lat = number(input.lat, '纬度', -90, 90);
       const lng = number(input.lng, '经度', -180, 180);
-      const provider = ['amap', 'mapkit', 'osm'].includes(input.provider) ? input.provider : 'auto';
+      const provider = input.provider ?? 'auto';
+      if (!PROVIDERS.has(provider)) throw new Error('反查供应商无效');
       return { ok: true, ...(await withFallback({
-        preferred: preferredFor(provider),
+        ...coordinatePlan(preferredFor(provider), [input]),
         call: {
           amap: () => providers.amap.reverseGeocode(lat, lng, credentials),
           mapkit: () => providers.mapkit.reverseGeocode({ latitude: lat, longitude: lng }).then(normalizeMapkitReverse),
@@ -256,9 +297,9 @@ export function createMapHandlers(providers = defaultProviders, policy) {
 
       const origin = pointOf(input.origin, '起点');
       const destination = pointOf(input.destination, '终点');
-      const waypoints = Array.isArray(input.waypoints)
-        ? input.waypoints.slice(0, 16).map((item, index) => pointOf(item, `途经点 ${index + 1}`))
-        : [];
+      const via = input.waypoints === undefined ? [] : input.waypoints;
+      if (!Array.isArray(via) || via.length > 16) throw new Error('途经点必须为最多 16 项的数组');
+      const waypoints = via.map((item, index) => pointOf(item, `途经点 ${index + 1}`));
 
       const order = preferredFor(provider, ['mapkit', 'amap', 'osm']);
       if (provider === 'mapkit' && (mode === 'transit' || mode === 'bicycling')) {
@@ -267,14 +308,23 @@ export function createMapHandlers(providers = defaultProviders, policy) {
       if (provider === 'mapkit' && waypoints.length) throw new Error('MapKit 不支持途经点');
 
       if (provider === 'osm' && waypoints.length) throw new Error('OSM 不支持途经点');
-      const preferred = order.filter(id => {
-        if (id === 'mapkit') return !waypoints.length && (mode === 'driving' || mode === 'walking') && mapkitAvailableNow();
-        if (id === 'osm') return !waypoints.length && osmAvailableNow();
+      if (waypoints.length && mode !== 'driving') {
+        throw new Error('没有已启用且支持该查询的地图来源，途经点仅支持高德驾车路线。请拆成多段查询。');
+      }
+      const eligible = order.filter(id => {
+        if (waypoints.length) return id === 'amap';
+        if (id === 'mapkit') return mode === 'driving' || mode === 'walking';
+        return true;
+      });
+      const plan = coordinatePlan(eligible, [origin, destination, ...waypoints], input.coordinateSystem);
+      const preferred = plan.preferred.filter(id => {
+        if (id === 'mapkit') return mapkitAvailableNow();
+        if (id === 'osm') return osmAvailableNow();
         return true;
       });
       if (!preferred.length && provider === 'mapkit') throw new Error('MapKit 未构建：先运行 npm run build:mapkit');
       return { ok: true, ...(await withFallback({
-        preferred, direction: true,
+        preferred, direction: true, inputCoordinateSystem: plan.inputCoordinateSystem,
         call: {
           amap: () => providers.amap.directions(mode, origin, destination, {
             city: input.city ? city(input.city, '公交城市') : '',

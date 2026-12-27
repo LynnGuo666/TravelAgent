@@ -9,9 +9,10 @@ import { singleSources } from './source-policy.mjs';
 const mapProvider = { type: 'string', enum: ['auto', 'amap', 'mapkit', 'osm'], description: '默认自动回退，osm 使用 WGS-84，高德使用 GCJ-02，保留返回的坐标系' };
 const string = { type: 'string' };
 const integer = { type: 'integer' };
+const coordinateSystem = { type: 'string', enum: ['GCJ-02', 'WGS-84'], description: '沿用定位结果的坐标系，不确定时请先重新定位' };
 const point = {
   type: 'object',
-  properties: { lat: { type: 'number' }, lng: { type: 'number' } },
+  properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, coordinateSystem },
   required: ['lat', 'lng'],
 };
 const transportPriorities = {
@@ -64,17 +65,17 @@ export const tools = [
   { name: 'travel_search_places', description: '通过飞猪 MCP 查询城市真实 POI，返回名称、坐标、分类、地址；有票务、图片或下单链接时一并带上。',
     inputSchema: { type: 'object', properties: { city: string,
       keyword: { ...string, description: '可选搜索关键词，如「博物馆」' } }, required: ['city'] } },
-  { name: 'travel_map_geocode', description: '地理编码：地址 → GCJ-02 坐标（省市区、adcode、匹配级别）。MapKit 无需 Key，不返回 adcode/level。',
+  { name: 'travel_map_geocode', description: '地理编码：地址 → 带 coordinateSystem 的坐标（省市区、adcode、匹配级别）。MapKit 无需 Key，不返回 adcode/level。',
     inputSchema: { type: 'object', properties: { address: string, city: string, provider: mapProvider }, required: ['address'] } },
-  { name: 'travel_map_reverse_geocode', description: '逆地理编码：GCJ-02 坐标 → 结构化地址、行政区与周边 POI。MapKit 不返回周边 POI。',
-    inputSchema: { type: 'object', properties: { lat: { type: 'number' }, lng: { type: 'number' }, provider: mapProvider }, required: ['lat', 'lng'] } },
+  { name: 'travel_map_reverse_geocode', description: '逆地理编码：提供经纬度及原始 coordinateSystem，返回结构化地址、行政区与周边 POI。MapKit 不返回周边 POI。',
+    inputSchema: { type: 'object', properties: { ...point.properties, provider: mapProvider }, required: point.required } },
   { name: 'travel_map_search_places', description: 'POI 搜索：名称、地址、坐标、电话、评分/人均（有则返回）。MapKit 不返回评分或人均消费。',
     inputSchema: { type: 'object', properties: { query: string, city: string,
       limit: { ...integer, minimum: 1, maximum: 25, description: '返回条数，默认 10，最大 25' }, provider: mapProvider }, required: ['query'] } },
-  { name: 'travel_map_directions', description: '地图路线：MapKit 仅支持驾车和步行，OSM 公交为估时。高德坐标为 GCJ-02，OSM 坐标为 WGS-84，禁止混用。',
+  { name: 'travel_map_directions', description: '地图路线：起点、终点与途经点须沿用同一原始坐标系，逐点或全程传入 coordinateSystem。途经点仅支持高德驾车，MapKit 仅支持驾车和步行，OSM 公交为估时。',
     inputSchema: { type: 'object', properties: {
       mode: { type: 'string', enum: ['driving', 'walking', 'transit', 'bicycling'] },
-      origin: point, destination: point,
+      origin: point, destination: point, coordinateSystem,
       city: { ...string, description: '公交路线必填：出发城市' },
       cityd: { ...string, description: '公交路线可选：目的城市（跨城时用）' },
       waypoints: { type: 'array', maxItems: 16, items: point },
@@ -130,8 +131,16 @@ export function createLocalCaller(policy) {
       ? { ok: false, available: false, warnings: [`${source} 已禁用，未发起查询，不能据此判断是否有库存`] }
       : await handlers[name](args, credentials);
     const result = { ...value, queriedAt: new Date().toISOString() };
-    if (result.coordinateSystem && Array.isArray(result.places)) {
-      result.places = result.places.map(place => ({ ...place, coordinateSystem: result.coordinateSystem }));
+    if (result.coordinateSystem) {
+      // Carry the provider label when a caller passes just one result to directions.
+      const labelled = point => Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
+        ? { coordinateSystem: result.coordinateSystem, ...point } : point;
+      for (const key of ['places', 'pois']) {
+        if (Array.isArray(result[key])) result[key] = result[key].map(labelled);
+      }
+      if (result.components?.location) {
+        result.components = { ...result.components, location: labelled(result.components.location) };
+      }
     }
     return result;
   };
