@@ -1,0 +1,19 @@
+{
+  "name": "@travel/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@travel/sdk": "workspace:*",
+    "@travel/domain": "workspace:*",
+    "zod": "^4.1.0"
+  }
+}

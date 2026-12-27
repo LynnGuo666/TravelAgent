@@ -1,0 +1,11 @@
+# 把此段合并到当前私人 Hermes profile 的 config.yaml。
+# command 也可填 pnpm 的绝对路径。TRAVEL_API_KEY 仅在本机受信环境中提供。
+mcp_servers:
+  travel_agent:
+    command: pnpm
+    args: ["--dir", "/absolute/path/to/TravelAgent", "--silent", "--filter", "@travel/mcp", "start"]
+    env:
+      TRAVEL_API_URL: "http://127.0.0.1:4180"
+      TRAVEL_API_KEY: "${TRAVEL_API_KEY}"
+      TRAVEL_USER_ID: "hermes-private"
+    timeout: 75
