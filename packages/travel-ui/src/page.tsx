@@ -61,6 +61,9 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
       <div className="tj-heading">
         <Icon size={19} aria-hidden />
         <h2 id={labelledBy}>{block.title}</h2>
+        {block.type === "choices" && block.kind === "transport" && block.options.length > 1 && (
+          <span className="tj-service-count">共 {block.options.length} 项</span>
+        )}
         {block.type === "timeline" && block.date && !hasDayLabel(block.title, block.date) && (
           <time dateTime={block.date} title={block.date}>{dateLabel(block.date)}</time>
         )}

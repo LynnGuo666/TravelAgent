@@ -21,8 +21,36 @@ it("只读页允许本地排序，推荐排在前面且原选项仍可见、不�
   expect(trigger).not.toContain("disabled")
   expect(html).toMatch(/role="img" aria-label="火车".*G456.*4小时.*role="img" aria-label="飞机".*MU123.*2小时5分/)
   expect(html).toMatch(/<input type="radio" disabled=""[^>]*checked=""[^>]*value="air"/)
-  expect(html.match(/type="radio"/g)).toHaveLength(5)
-  expect(html).toContain("再看 1 个方案")
+  expect(html.match(/type="radio"/g)).toHaveLength(6)
+  expect(html).toContain("共 6 项")
+  expect(html).not.toContain("再看")
+})
+
+it("全部匹配的交通选项直接可见，数量不依赖排序入口，其他类别仍保留预览", () => {
+  const options = Array.from({ length: 18 }, (_, i) => ({ ...flight, id: "f" + i, title: "CA" + (1000 + i) }))
+  const html = preview(options)
+  expect(html.match(/type="radio"/g)).toHaveLength(18)
+  expect(html).toContain("共 18 项")
+  expect(html).toContain("CA1017")
+  expect(html).not.toMatch(/再看|去程排序/)
+  const stays = preview(options, { kind: "stay", selectedId: "f17" })
+  expect(stays.match(/type="radio"/g)).toHaveLength(5)
+  expect(stays).toContain("再看 13 个方案")
+  expect(stays).not.toContain("共 18 项")
+})
+
+it("多出发地用城市补全机场简称，避免重复城市、拼接外文机场或改写车站", () => {
+  const transportLeg = { originCity: "深圳市", destinationCity: "成都" }
+  const html = preview([
+    { ...flight, id: "a", transportLeg, origin: "宝安", destination: "双流" },
+    { ...flight, id: "b", transportLeg, origin: "深圳宝安国际机场", destination: "成都天府" },
+    { ...flight, id: "c", transportLeg: { originCity: "长春", destinationCity: "成都" }, origin: "龙嘉", destination: "天府国际机场" },
+    { ...flight, id: "d", transportLeg: { originCity: "London", destinationCity: "巴黎" }, origin: "LHR", destination: "Charles de Gaulle" },
+    { ...train, transportLeg, origin: "福田", destination: "成都东" },
+  ])
+  expect(html).toMatch(/>深圳宝安<.*>成都双流<.*>深圳宝安国际机场<.*>成都天府</)
+  expect(html).toMatch(/>长春龙嘉<.*>成都天府国际机场</)
+  expect(html).toMatch(/>LHR<.*>Charles de Gaulle<.*>福田</)
 })
 
 it("仅在同组有足够可比信息时显示排序入口，历史班次不靠编号猜方式", () => {

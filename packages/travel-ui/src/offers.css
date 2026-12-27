@@ -190,6 +190,12 @@
   .tj-option-links details:has(.tj-fare):not([open]) { flex-basis: auto; }
 }
 @container blocks (max-width: 480px) {
+  .tj-section--choices:has(> .tj-order) .tj-heading:has(> .tj-service-count) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .tj-heading > .tj-service-count { grid-column: 2; margin-left: 0; }
   .tj-segments li { grid-template-columns: minmax(0, 1fr); }
   .tj-option-pick { padding-top: 12px; }
   .tj-offer-name strong { font-size: 15px; }

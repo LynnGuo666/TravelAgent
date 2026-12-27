@@ -22,8 +22,18 @@ function journey(option: Option) {
   return { from, to, day: from?.date === to?.date ? from?.date : undefined }
 }
 
+// A single group may compare different departure cities. Only expand Chinese
+// airport names using the direction supplied by the search that found the fare.
+function airportLabel(name: string, city?: string) {
+  const prefix = city?.replace(/市$/, "")
+  if (!prefix || !/^\p{Script=Han}{2,}$/u.test(prefix) || !/^\p{Script=Han}+$/u.test(name)
+    || name.includes(prefix) || prefix.includes(name)) return name
+  return prefix + name
+}
+
 function Times({ option, route }: { option: Option; route: ReturnType<typeof journey> }) {
   const { from, to, day } = route
+  const leg = option.transportMode === "flight" ? option.transportLeg : undefined
   const showOrigin = from || option.origin
   const showDestination = to || option.destination
   if (!showOrigin && !showDestination) return null
@@ -33,7 +43,7 @@ function Times({ option, route }: { option: Option; route: ReturnType<typeof jou
         <span>
           {!day && from?.date && <small>{from.date}</small>}
           {from && <b>{from.time}</b>}
-          {option.origin && <span>{option.origin}</span>}
+          {option.origin && <span>{airportLabel(option.origin, leg?.originCity)}</span>}
         </span>
       )}
       {showOrigin && showDestination && <ArrowRight size={18} aria-label="到" />}
@@ -41,7 +51,7 @@ function Times({ option, route }: { option: Option; route: ReturnType<typeof jou
         <span>
           {!day && to?.date && <small>{to.date}</small>}
           {to && <b>{to.time}</b>}
-          {option.destination && <span>{option.destination}</span>}
+          {option.destination && <span>{airportLabel(option.destination, leg?.destinationCity)}</span>}
         </span>
       )}
     </span>
@@ -234,16 +244,16 @@ export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Ac
   const name = useId()
   const view = block.kind === "transport" && block.options.length > 1 ? orderTransport(block.options, order) : undefined
   const options = view?.options ?? block.options
-  const preview = new Set(options.slice(0, PREVIEW_LENGTH).map(option => option.id))
+  const preview = block.kind === "transport" ? null : new Set(options.slice(0, PREVIEW_LENGTH).map(option => option.id))
   // Keep the current selection visible even if it isn't one of the first options.
-  if (block.selectedId && options.some(option => option.id === block.selectedId)) preview.add(block.selectedId)
-  const hidden = options.length - preview.size
+  if (preview && block.selectedId && options.some(option => option.id === block.selectedId)) preview.add(block.selectedId)
+  const hidden = preview ? options.length - preview.size : 0
   return (
     <>
       {view && view.available.length > 1 && <OrderMenu block={block} view={view} onOrder={setOrder} />}
       <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}>
         {options.map(option =>
-          (expanded || preview.has(option.id)) &&
+          (!preview || expanded || preview.has(option.id)) &&
           <ChoiceRow key={option.id} {...{ block, option, name, onAction, disabled, conflicts }} />
         )}
       </div>
