@@ -133,7 +133,7 @@ function LeafletRoute({ points, label, mapId, controls }: RouteMapProps) {
       map.on("moveend", () => tiles.isLoading() ? loading() : finish())
       if (route.path.length > 1) {
         L.polyline(route.path, {
-          color: "#123e33", weight: 3, opacity: 0.84, dashArray: "5 7", interactive: false,
+          className: "tj-route", color: "#123e33", weight: 3, opacity: 0.84, dashArray: "5 7", interactive: false,
         }).addTo(map)
       }
       const pins = L.layerGroup().addTo(map)
