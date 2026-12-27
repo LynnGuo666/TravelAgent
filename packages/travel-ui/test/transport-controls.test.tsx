@@ -39,3 +39,54 @@ it("新版结构化耗时与旧标签并存时仅显示一次，保留余票", (
   expect(html.match(/53\s*分钟/g)).toHaveLength(1)
   expect(html).toContain("余 3 张")
 })
+
+const connection: Option = {
+  id: "connection", title: "CA101 · CA201", transportMode: "flight", tags: ["经停或换乘 1 次"],
+  origin: "龙嘉", destination: "双流", departureAt: "2027-01-08T12:40", arrivalAt: "2027-01-09T00:25",
+  flightSegments: [
+    { flightNumber: "CA101", origin: "龙嘉", destination: "首都", arrivalCode: "PEK", arrivalTerminal: "3",
+      departureAt: "2027-01-08T12:40", arrivalAt: "2027-01-08T14:40" },
+    { flightNumber: "CA201", origin: "首都", departureCode: "PEK", departureTerminal: "T3", destination: "双流",
+      departureAt: "2027-01-08T21:10:00+08:00", arrivalAt: "2027-01-09T00:25:00+08:00" },
+  ],
+}
+
+it("中转站在折叠时可见，航段详情区分当地起飞、到达和跨天", () => {
+  const html = preview([connection])
+  expect(html).toMatch(/经首都.*<details.*航段详情.*<ol.*各航段当地时间/)
+  expect(html).toMatch(/CA101.*起飞 2027-01-08 <b>12:40.*到达 2027-01-08 <b>14:40.*首都 PEK T3/)
+  expect(html).toMatch(/CA201.*起飞 2027-01-08 <b>21:10.*到达 2027-01-09 <b>00:25/)
+  expect(html).not.toMatch(/经停或换乘|换机场|联程|分开出票/)
+  const prior = preview([{ ...connection, flightSegments: undefined }])
+  expect(prior).toContain("经停或换乘 1 次")
+  expect(prior).not.toContain("航段详情")
+})
+
+it("分开出票明确标示换机场，每段按独立来源和核价状态显示，不揣测合计", () => {
+  const quote = { basis: "person" as const, source: "甲", observedAt: "2027-01-01T04:00:00Z",
+    date: "2027-01-08", amount: null, currency: "CNY", status: "unverified" as const }
+  const html = preview([{
+    ...connection, separateTickets: true, quote: { ...quote, note: "分开出票，无联程保障，需自行确认行李与重新值机。" },
+    flightSegments: connection.flightSegments!.map((segment, i) => i === 0
+      ? { ...segment, quote: { ...quote, amount: 400, status: "quoted" } }
+      : { ...segment, origin: "大兴", departureCode: "PKX", quote: { ...quote, amount: 600, source: "乙", note: "未含税" } }),
+  }])
+  expect(html).toMatch(/经首都 → 大兴（换机场）.*分开出票.*<details/)
+  expect(html.match(/分开出票/g)).toHaveLength(1)
+  expect(html).toContain("合计待核实")
+  expect(html).not.toContain("¥1,000")
+  expect(html).toContain("¥400 · 每人 · 查询价 · 甲")
+  expect(html).toContain("¥600 · 每人 · 待核实 · 乙 · 未含税")
+  expect(html.match(/type="radio"/g)).toHaveLength(1)
+})
+
+it("已核合价的分开出票选项在收起时也标明购票方式", () => {
+  const html = preview([{
+    ...connection, separateTickets: true, quote: {
+      basis: "person", source: "甲", observedAt: "2027-01-01T04:00:00Z", date: "2027-01-08",
+      status: "quoted", amount: 1000, currency: "CNY", note: "分开出票，无联程保障。",
+    },
+  }])
+  expect(html).toMatch(/分开出票.*<details.*无联程保障/)
+  expect(html.match(/¥1,000/g)).toHaveLength(1)
+})

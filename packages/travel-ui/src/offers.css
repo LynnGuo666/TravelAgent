@@ -94,6 +94,7 @@
 .tj-offer-name strong { font-size: 16px; line-height: 1.5; font-weight: 650; }
 .tj-offer-name strong:has(svg) { display: inline-flex; align-items: center; gap: 6px; }
 .tj-offer-name small { font-size: 12px; color: var(--tj-muted); }
+.tj-offer-name .tj-separate { color: var(--tj-warning); font-weight: 600; }
 .tj-rec { height: 20px; padding: 0 6px; }
 .tj-rec-label { font-size: 12px; font-weight: 550; padding: 0; }
 .tj-price, .tj-no-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; color: var(--tj-ink); }
@@ -157,6 +158,18 @@
   border-top: 1px dashed var(--tj-line);
 }
 .tj-offer-detail .tj-note { margin: 0; color: var(--tj-ink); }
+.tj-segments { width: 100%; font-size: 13px; }
+.tj-segments li {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding-bottom: 8px;
+}
+.tj-segments li + li { border-top: 1px solid var(--tj-line); padding-top: 8px; }
+.tj-segments li > div { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.tj-segment-end { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.tj-segments li > div span, .tj-segment-end time { font-size: 12px; color: var(--tj-muted); }
+.tj-segment-end b { font-size: 14px; color: var(--tj-ink); font-variant-numeric: tabular-nums; }
 .tj-expand { display: flex; margin: 6px auto 0; min-height: 42px; font-size: 14px; }
 .tj-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (pointer: coarse) {
@@ -177,6 +190,7 @@
   .tj-option-links details:has(.tj-fare):not([open]) { flex-basis: auto; }
 }
 @container blocks (max-width: 480px) {
+  .tj-segments li { grid-template-columns: minmax(0, 1fr); }
   .tj-option-pick { padding-top: 12px; }
   .tj-offer-name strong { font-size: 15px; }
   .tj-offer-name { gap: 2px 6px; }

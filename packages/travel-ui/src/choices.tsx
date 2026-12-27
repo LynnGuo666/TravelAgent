@@ -3,6 +3,7 @@ import type { Block, Option, Quote } from "@travel/domain"
 import { ArrowDownWideNarrow, ArrowRight, Check, ChevronDown, ExternalLink, MapPin, Plane, TrainFront } from "lucide-react"
 import { useId, useState } from "react"
 import { departure, hasDayLabel, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
+import { FlightSegments, transferLabel } from "./flight-segments.js"
 import type { Actions } from "./page.js"
 import { LocationLink } from "./location.js"
 import { ChoiceConflicts, type Conflict } from "./timeline.js"
@@ -47,8 +48,8 @@ function Times({ option, route }: { option: Option; route: ReturnType<typeof jou
   )
 }
 
-function Amount({ quote }: { quote?: Quote }) {
-  if (quote?.amount == null) return <span className="tj-no-price">{quote ? "暂无报价" : "价格待查"}</span>
+function Amount({ quote, separate }: { quote?: Quote; separate?: boolean }) {
+  if (quote?.amount == null) return <span className="tj-no-price">{separate ? "合计待核实" : quote ? "暂无报价" : "价格待查"}</span>
   const uncertain = quote.status === "unverified" || quote.status === "estimate"
   return (
     <span className="tj-price">
@@ -95,20 +96,26 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   const route = journey(option)
   const hasPrice = block.kind !== "plan" && block.kind !== "other" || !!quote
   const stay = block.kind === "stay"
+  const transport = block.kind === "transport"
+  const mode = transport && option.transportMode
+  const segments = mode === "flight" && option.flightSegments && option.flightSegments.length > 1
+    ? option.flightSegments : undefined
+  const separate = !!segments && option.separateTickets
   const complete = quote?.status === "quoted" && quote.amount != null && !!quote.date &&
     (!route.from?.date || route.from.date === quote.date) && (!quote.visitDate || quote.visitDate === quote.date) &&
     (!stay || (quote.basis === "stay" && !!quote.nights))
   // Keep uncertainty, dates and incomplete quotes in the selection itself. The
   // disclosure is separate so checking a fare never changes the chosen option.
   const foldNote = complete || (quote?.status === "starting" && !!quote.date && !!quote.visitDate)
-  const details = foldNote || !!option.description || !!href
+  const details = foldNote || !!option.description || !!href || !!segments
   const dayInHeading = !!(route.day && details && hasDayLabel(block.title, route.day))
   const subtitle = option.subtitle !== option.title ? option.subtitle : undefined
-  const transport = block.kind === "transport"
-  const mode = transport && option.transportMode
   const duration = transport && option.durationMinutes ? durationLabel(option.durationMinutes) : undefined
-  const tags = duration ? option.tags?.filter(tag =>
-    tag !== duration && tag.replace(/\s/g, "") !== option.durationMinutes + "分钟") : option.tags
+  const tags = option.tags?.filter(tag => {
+    if (segments && /^经停或换乘\s*\d+\s*次$/.test(tag)) return false
+    if (separate && tag === "分开出票") return false
+    return !duration || (tag !== duration && tag.replace(/\s/g, "") !== option.durationMinutes + "分钟")
+  })
   const fare = transport && details && subtitle
   const fareId = useId()
   const describedBy = [selected && conflicts?.length && noticeId, fare && fareId].filter(Boolean).join(" ")
@@ -129,10 +136,13 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
             {option.recommended && <Chip as="span" size="sm" color="primary"
               classNames={{ base: "tj-rec", content: "tj-rec-label" }}>推荐</Chip>}
             {duration && <small>{duration}</small>}
+            {segments && <small>{transferLabel(segments)}</small>}
+            {separate && (foldNote || !quote?.note?.includes("分开出票")) &&
+              <small className="tj-separate">分开出票</small>}
             {tags?.map((tag, i) => <small key={i}>{tag}</small>)}
             {route.day && !dayInHeading && <small>{route.day}</small>}
           </span>
-          {hasPrice && <Amount quote={quote} />}
+          {hasPrice && <Amount quote={quote} separate={separate} />}
           <Times option={option} route={route} />
           {subtitle && !fare && <span className="tj-subtitle">{subtitle}</span>}
           {quote && !complete && <>
@@ -150,11 +160,12 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
                 {fare && <span className="tj-fare" id={fareId}>{fare}</span>}
                 <span className="tj-more">
                   <span className="tj-sr">{option.title} </span>
-                  {stay && complete ? "核价详情" : "详情"} <ChevronDown size={14} aria-hidden />
+                  {segments ? "航段详情" : stay && complete ? "核价详情" : "详情"} <ChevronDown size={14} aria-hidden />
                 </span>
               </summary>
               <div className="tj-offer-detail">
-                {dayInHeading && <time className="tj-evidence" dateTime={route.day}>出发日 {route.day}</time>}
+                {segments && <FlightSegments segments={segments} separate={separate} />}
+                {dayInHeading && !segments && <time className="tj-evidence" dateTime={route.day}>出发日 {route.day}</time>}
                 {option.description && <p className="tj-note">{option.description}</p>}
                 {quote && <>
                   <QuoteSource quote={quote} />
