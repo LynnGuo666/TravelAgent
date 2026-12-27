@@ -216,3 +216,4 @@ export {
   type CredentialId,
   type AdminOverview,
 } from './admin.js'
+export { compareRevisions, type RevisionChange } from './changes.js'
