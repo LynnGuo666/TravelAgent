@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PageSchema } from '@travel/domain'
+import { calculateBudget, PageSchema } from '@travel/domain'
 
 import { convertLegacyTrip, LegacyInputError } from '../src/index.js'
 import { fixture } from './fixture.js'
@@ -55,6 +55,22 @@ describe('travel-ui 快照', () => {
     })
     expect(trip.page.blocks[0]).toMatchObject({ type: 'timeline', date: '2028-02-29', items: [{ title: '码头' }] })
   })
+
+  it('提示旧版地点不一致，绝不混合两套行程', () => {
+    const trip = convertLegacyTrip({
+      ...fixture,
+      placesInput: [{ name: '山门' }],
+      intent: { places: [{ name: '新城' }] },
+    })
+    expect(trip.warnings.join(' ')).toContain('地点不一致')
+    expect(JSON.stringify(trip.page)).not.toContain('新城')
+    expect(trip.page.blocks.find(b => b.type === 'timeline')?.items[0].title).toBe('山门')
+  })
+
+  it('损坏的候选列表不可无声地作为空草稿导入', () => {
+    expect(() => choices({ segments: [{ offers: 'bad data' }] })).toThrow(/列表格式无效/)
+    expect(() => choices({ hotels: [null] })).toThrow(/列表格式无效/)
+  })
 })
 
 describe('交通与选择', () => {
@@ -106,6 +122,14 @@ describe('交通与选择', () => {
     expect(group.options).toHaveLength(100)
     expect(group.options[0].id).toBe(group.selectedId)
   })
+
+  it('为无标识的酒店生成稳定编号，避免与已有酒店冲突', () => {
+    const [group] = choices({ segments: [], hotels: [
+      { name: '第一家', selected: true }, { id: 'legacy-option-1', name: '第二家' },
+    ] })
+    expect(group.options.map(o => o.title)).toEqual(['第一家', '第二家'])
+    expect(group.options[0].id).toBe(group.selectedId)
+  })
 })
 
 describe('历史供应商报价', () => {
@@ -127,7 +151,17 @@ describe('历史供应商报价', () => {
       id: 't1', name: '公园', provider: '途牛', price: 100, startingPrice: true,
       validForDate: '2027-06-13', priceDate: '2027-06-20',
     }] })
-    expect(group.options[0].quote).toMatchObject({ status: 'unverified', date: '2027-06-20', basis: 'ticket' })
+    expect(group.options[0].quote).toMatchObject({ status: 'starting', date: '2027-06-20', basis: 'ticket' })
     expect(group.options[0].quote?.note).toContain('区间起价')
+  })
+
+  it('旧交通和酒店的待核金额以及区间起价都不进入新预算', () => {
+    const { page } = convertLegacyTrip({ ...fixture, tickets: [
+      { name: '公园', selected: true, startPrice: '120.50', departsDate: '2027-06-20' },
+    ] })
+    const budget = calculateBudget(page)
+    expect(budget.items.map(item => item.quote.amount)).toEqual([120.5, 100, 120.5])
+    expect(budget.items.every(item => item.total === null)).toBe(true)
+    expect(budget.totals).toEqual([])
   })
 })

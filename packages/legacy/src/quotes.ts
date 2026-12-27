@@ -66,7 +66,7 @@ export function historicalQuote(
   ].filter(Boolean).join(' · ')
   return {
     ...values, currency: validCurrency ? values.currency : 'CNY', source, observedAt, note,
-    status: 'unverified',
+    status: starting ? 'starting' : 'unverified',
     date: kind === 'ticket' ? priceDate : date,
   }
 }

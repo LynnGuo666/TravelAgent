@@ -15,7 +15,11 @@ export function row(input: unknown): Row {
 }
 
 export function rows(input: unknown): Row[] {
-  return Array.isArray(input) ? input.filter(isRow) : []
+  if (input == null) return []
+  if (!Array.isArray(input) || !input.every(isRow)) {
+    throw new LegacyInputError('旧行程中的对象列表格式无效，请检查交通、住宿、日程和反馈')
+  }
+  return input
 }
 
 export function text(input: unknown): string {

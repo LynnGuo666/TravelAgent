@@ -19,8 +19,7 @@ function slot(segment: Row): string {
 function segments(trip: Row, warnings: Warnings): Row[] {
   const list = rows(trip.segments)
   if (!list.length) {
-    // travel-ui predates the general segments array. In particular the inbound
-    // date and reversed direction belong to the offer, not to trip.startDate.
+    // Legacy options stored each leg's date and direction in its own offers.
     return ['outbound', 'return'].flatMap(name => {
       const offers = rows(row(trip.options)[name])
       if (!offers.length) return []
@@ -78,17 +77,24 @@ function group(
 ): Block {
   const candidates = rows(segment.offers)
   const options = new Map<string, Option>()
+  const reserved = new Set(candidates.map(item => key(item.id)))
+  let sequence = 0
+  function fallbackId(): string {
+    let value: string
+    do { value = 'legacy-option-' + ++sequence } while (reserved.has(value))
+    return value
+  }
   const date = dayOf(segment.date)
   let selectedId: string | undefined
   const selected = wanted || key(candidates.find(item => item.selected === true)?.id) || key(segment.previousChoice)
-  for (const [index, item] of candidates.entries()) {
+  for (const item of candidates) {
     const departure = dayOf(item.dep_at)
     if (kind === 'transport' && date && departure && date !== departure) {
       warnings.add('已排除与交通段日期不符的旧班次')
       continue
     }
     const oldId = key(item.id)
-    const optionId = oldId && oldId.length <= 180 ? oldId : 'legacy-option-' + (index + 1)
+    const optionId = oldId && oldId.length <= 180 ? oldId : fallbackId()
     const option = toOption(item, optionId, kind, segment, warnings)
     if (!option.title) {
       warnings.add('缺少名称的选项已忽略')

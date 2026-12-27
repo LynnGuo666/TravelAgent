@@ -49,6 +49,13 @@ function scheduleNote(stop: Row): string {
 
 export function itineraryBlocks(trip: Row, startDate: string | undefined, warnings: Warnings): Block[] {
   const detail = rows(trip.daysDetail)
+  const intentNames = rows(row(trip.intent).places).map(place => text(place.name)).filter(Boolean)
+  const priorNames = rows(trip.placesInput).map(place => text(place.name))
+  if (detail.length && priorNames.length && intentNames.some(name => !priorNames.includes(name))) {
+    // travel-ui used placesInput before intent.places. The stored file does not
+    // tell us which changed last, so keep the displayed schedule and flag it.
+    warnings.add('旧页面与行程请求中的地点不一致，已保留原页面日程，请重新核对')
+  }
   const days = detail.length ? detail : fallbackDays(trip)
   const blocks: Block[] = []
   const points: Point[] = []
