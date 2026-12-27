@@ -3,10 +3,9 @@ import { recordUsage } from './usage.mjs';
 import { numeric, parseCoordinate } from './coordinates.mjs';
 
 // OSM 免密钥方案：高德 Key 被回收、MapKit 只能在 macOS 上跑，Linux 部署缺一个可用的兜底。
-// 三个服务都是公共实例：
 //   Photon    geocode      https://photon.komoot.io
 //   OSRM      directions   https://routing.openstreetmap.de（foot / bike / car）
-//   Nominatim reverseGeocode（有 1 req/s 限制，只用于单点反查）
+//   Nominatim reverseGeocode 需显式指定兼容服务，仅用于单点反查。
 // 坐标系是 WGS-84，和国内 GCJ-02 差几百米，所以响应里必须显式标注，不能和 amap 混用。
 const PHOTON = 'https://photon.komoot.io/api/';
 const OSRM = {
@@ -15,8 +14,7 @@ const OSRM = {
   bicycling: 'https://routing.openstreetmap.de/routed-bike/route/v1/bike',
   transit: 'https://routing.openstreetmap.de/routed-car/route/v1/driving',
 };
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const UA = 'travel-mcp/0.1 (+https://github.com/lynn/travel-mcp)';
+const UA = 'TravelAgent-TripPlanner/0.1.0';
 
 async function get(url, timeoutMs = 10000) {
   const response = await fetch(url, {
@@ -60,7 +58,7 @@ export function normalizePhotonGeocode(payload, fallbackName) {
 
 export function normalizeNominatimReverse(payload) {
   if (payload?.error) throw new Error('Nominatim 反查未成功');
-  const text = value => typeof value === 'string' && value.trim() || null;
+  const text = value => typeof value === 'string' && value.trim() ? value.trim() : null;
   const fields = payload?.address || {};
   const components = {
     country: text(fields.country),
@@ -137,16 +135,72 @@ export async function geocode(address, cityName = '') {
   }
 }
 
+// Prefer a self-hosted instance. Public use requires a deliberate choice and an
+// application-wide limit. https://operations.osmfoundation.org/policies/nominatim/
+const reverseCache = new Map();
+let nextReverseAt = 0;
+let reverseBusy = false;
+
+function reverseUrl(lat, lng) {
+  const raw = process.env.TRAVEL_NOMINATIM_URL?.trim();
+  if (!raw) throw new Error('未启用 OSM 地址反查，请配置 TRAVEL_NOMINATIM_URL');
+  const url = URL.parse(raw);
+  const local = url?.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (!url || !(local || url.protocol === 'https:') || url.username || url.password || /[?#]/.test(raw)) {
+    throw new Error('TRAVEL_NOMINATIM_URL 需为无凭据、查询参数和片段的 HTTPS 地址，仅本机支持 HTTP');
+  }
+  const base = url.pathname.replace(/\/+$/, '');
+  url.pathname = base.endsWith('/reverse') ? base : base + '/reverse';
+  url.search = new URLSearchParams({ format: 'jsonv2', lat, lon: lng, 'accept-language': 'zh-CN' });
+  return url;
+}
+
+async function readReverse(url, signal) {
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' }, signal, redirect: 'error',
+    });
+    if (response.ok) return await response.json();
+    await response.body?.cancel();
+  } catch (error) {
+    // A fetch or parse error can include the configured endpoint or upstream text.
+    if (error?.name === 'TimeoutError' || error?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT') {
+      throw new Error('Nominatim 反查超时');
+    }
+    if (signal.aborted) throw new Error('Nominatim 反查已取消');
+    throw new Error('Nominatim 反查连接失败或响应格式无效');
+  }
+  throw new Error(`Nominatim 反查 HTTP ${response.status}`);
+}
+
 export async function reverseGeocode(lat, lng) {
+  const point = parseCoordinate(lat, lng);
+  if (!point) throw new Error('OSM 反查坐标无效');
+  const url = reverseUrl(point.lat, point.lng);
+  const signal = controllerFor(10000);
+  const now = performance.now();
+  const cached = reverseCache.get(url.href);
+  if (cached) return structuredClone(cached);
+  // Refuse concurrent or rapid calls. Never queue background lookups or retry.
+  if (reverseBusy || now < nextReverseAt) throw new Error('Nominatim 仅支持逐点反查，每秒最多一次');
+  reverseBusy = true;
+  nextReverseAt = now + 1000;
   const startedAt = Date.now();
   try {
-    const payload = await get(`${NOMINATIM}/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-CN`);
+    const payload = await readReverse(url, signal);
+    signal.throwIfAborted();
     const result = normalizeNominatimReverse(payload);
+    reverseCache.set(url.href, structuredClone(result));
+    // Expire coordinates even if there are no subsequent lookups.
+    setTimeout(() => reverseCache.delete(url.href), 60000).unref();
     recordUsage('osm', { ok: true, ms: Date.now() - startedAt, count: result.count });
     return result;
   } catch (error) {
     recordUsage('osm', { ok: false, ms: Date.now() - startedAt, error: error?.message });
     throw error;
+  } finally {
+    reverseBusy = false;
   }
 }
 
