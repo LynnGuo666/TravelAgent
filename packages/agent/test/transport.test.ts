@@ -21,6 +21,22 @@ function group(id: string, ...refs: string[]) {
 const page = { title: '京沪差旅', reply: '已查到可选班次' }
 
 describe('交通凭据', () => {
+  it('不把未查询的渠道列为失败来源，保留实际失败和点名但未配置的来源', () => {
+    const book = new EvidenceBook()
+    const output = {
+      outboundFlights: [flight],
+      providerStatus: {
+        duffel: { configured: false }, rail12306: { configured: false },
+        flyai: { configured: true, error: true }, tuniu: { configured: true, error: false },
+      },
+    }
+    const args = { ...query, travelTypes: ['flight'] }
+    const failed = { name: 'flyai', unavailable: true, failed: true }
+    expect(book.collect('travel_search_transport', args, output)).toMatchObject({ sources: [failed] })
+    expect(book.collect('travel_search_transport', { ...args, sources: ['duffel', 'flyai', 'tuniu'] }, output))
+      .toMatchObject({ sources: [{ name: 'duffel', unavailable: true, failed: false }, failed] })
+  })
+
   it('按去返程分组辨别方式，不从班号或自报类型推断，替代席别继承同一班次的耗时', () => {
     const book = new EvidenceBook()
     book.collect('travel_search_transport', query, {

@@ -325,6 +325,7 @@ export class EvidenceBook {
     this.searches.set(search.id, search)
     for (const group of groups) this.groups.push({ ...group, queryId: search.id })
     const perGroup = Math.max(3, Math.floor(12 / (groups.length || 1)))
+    const requestedSources = Array.isArray(args.sources) ? args.sources : []
     return {
       ok: true, queryId: search.id, count: search.entries.length,
       // Match the agent clock near midnight. Persist the original instant on the quote.
@@ -332,7 +333,12 @@ export class EvidenceBook {
       warnings: stringList(output.warnings), provider: short(output.provider) || undefined,
       address: short(output.address) || undefined, fallbackFrom: short(output.fallbackFrom) || undefined,
       sources: isRow(output.providerStatus) ? Object.entries(output.providerStatus)
-        .filter(([, item]) => isRow(item) && (item.error || item.configured === false))
+        // Transport reports all adapters, even those unrelated to this query.
+        .filter(([name, item]) => {
+          if (!isRow(item)) return false
+          if (item.error) return true
+          return item.configured === false && (tool !== 'travel_search_transport' || requestedSources.includes(name))
+        })
         .map(([name, item]) => ({ name: short(name, 30), unavailable: true, failed: isRow(item) && item.error === true }))
         .slice(0, 15) : undefined,
       groups: groups.map(({ field, entries }) => {
