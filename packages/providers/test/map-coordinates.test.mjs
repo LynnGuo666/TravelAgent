@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeMapkitDirection, normalizeMapkitGeocode, normalizeMapkitPlaces, normalizeMapkitReverse,
+  createMapHandlers, normalizeMapkitDirection, normalizeMapkitGeocode, normalizeMapkitPlaces, normalizeMapkitReverse,
 } from '../server/mcp-data/map.mjs';
 import { normalizePhotonGeocode, normalizeOsrmRoute } from '../server/providers/osm.mjs';
 
@@ -39,4 +39,28 @@ test('路线距离和耗时缺失时不承诺 0 米或 0 分钟', () => {
     assert.equal(route.distanceMeters, null);
     assert.equal(route.durationMinutes, null);
   }
+});
+
+test('OSM 公交估时的秒与分钟一致，不把驾车路线和里程当成换乘方案', async t => {
+  const input = {
+    mode: 'transit', provider: 'osm', coordinateSystem: 'WGS-84',
+    origin: { lat: 30.25, lng: 120.17 }, destination: { lat: 30.29, lng: 120.2 },
+  };
+  const payload = { routes: [{ distance: 3400, duration: 600, legs: [{ steps: [{ name: '高速入口' }] }] }] };
+  const requests = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  const out = await createMapHandlers().travel_map_directions(input);
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(out.mode, 'transit');
+  assert.equal(out.estimated, true);
+  assert.equal(out.durationMinutes, 24);
+  assert.equal(out.durationSeconds, 24 * 60);
+  assert.equal(out.distanceMeters, null);
+  assert.deepEqual(out.steps, []);
+  const driving = normalizeOsrmRoute(payload, 'driving');
+  assert.equal(driving.durationSeconds, 600);
+  assert.equal(driving.distanceMeters, 3400);
+  assert.equal(driving.steps[0].road, '高速入口');
+  const missing = normalizeOsrmRoute({ routes: [{ duration: null }] }, 'transit');
+  assert.equal(missing.durationMinutes, null);
+  assert.equal(missing.durationSeconds, null);
 });

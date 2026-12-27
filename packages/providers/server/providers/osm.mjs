@@ -84,17 +84,21 @@ export function normalizeNominatimReverse(payload, lat, lng) {
 export function normalizeOsrmRoute(payload, mode, label) {
   const route = (Array.isArray(payload?.routes) ? payload.routes : [])[0];
   if (!route) throw new Error('OSRM 没有返回路线');
-  const durationSeconds = numeric(route.duration);
-  const leg = (route.legs || [])[0] || {};
+  const seconds = numeric(route.duration);
+  // The transit endpoint above is the driving endpoint. Never label its
+  // distance, navigation steps or raw duration as transit information.
+  const estimated = mode === 'transit';
+  const durationSeconds = estimated && seconds !== null ? Math.round(seconds * 1.6 / 60 + 8) * 60 : seconds;
+  const leg = estimated ? null : route.legs?.[0];
   return {
     provider: label || 'OpenStreetMap (OSRM)',
     coordinateSystem: 'WGS-84',
     coordinateNote: 'OSM 用 WGS-84；国内高德是 GCJ-02，混用时会有几百米偏移',
     mode,
-    distanceMeters: numeric(route.distance),
+    distanceMeters: estimated ? null : numeric(route.distance),
     durationMinutes: durationSeconds === null ? null : Math.round(durationSeconds / 60),
     durationSeconds,
-    steps: (Array.isArray(leg.steps) ? leg.steps : []).map(step => ({
+    steps: (Array.isArray(leg?.steps) ? leg.steps : []).map(step => ({
       instruction: step.maneuver?.type
         ? `${step.maneuver.type}${step.name ? ` → ${step.name}` : ''}`
         : step.name || '',
@@ -104,7 +108,10 @@ export function normalizeOsrmRoute(payload, mode, label) {
       polyline: null,
       action: step.maneuver?.type || null,
     })),
-    ...(mode === 'transit' ? { estimated: true, estimateNote: '无免密钥公交换乘数据，按驾车时长 × 1.6 + 8 分钟估算' } : {}),
+    ...(estimated && {
+      estimated: true,
+      estimateNote: '此来源不提供公交换乘数据。按驾车时长 × 1.6 + 8 分钟估算，不能用于导航。',
+    }),
   };
 }
 
@@ -148,21 +155,10 @@ export async function searchPlaces(query, cityName = '', limit = 10) {
   }
 }
 
-export async function directions(mode, origin, destination, options = {}) {
+export async function directions(mode, origin, destination) {
   const startedAt = Date.now();
   const base = OSRM[mode];
   if (!base) throw new Error('不支持的路线类型');
-  if (mode === 'transit') {
-    // 没有免密钥公交方案：按驾车估算，明确标注 estimated，不当成实测
-    const driving = await directions('driving', origin, destination, { ...options, _noTransit: true });
-    return {
-      ...driving,
-      mode: 'transit',
-      durationMinutes: driving.durationMinutes === null ? null : Math.round(driving.durationMinutes * 1.6 + 8),
-      estimated: true,
-      estimateNote: '无免密钥公交换乘数据，按驾车时长 × 1.6 + 8 分钟估算',
-    };
-  }
   try {
     const coordinates = `${origin.lng},${origin.lat};${destination.lng},${destination.lat}`;
     const payload = await get(`${base}/${coordinates}?overview=false`);
