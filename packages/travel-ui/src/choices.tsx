@@ -8,6 +8,7 @@ import type { Actions } from "./page.js"
 import { LocationLink } from "./location.js"
 import { ChoiceConflicts, type Conflict } from "./timeline.js"
 import { orderTransport, type TransportOrder } from "./transport-order.js"
+import { ActiveTimes, allTimes, filterLabel, matchesTime, TimeMenu } from "./transport-time.js"
 
 type ChoiceBlock = Extract<Block, { type: "choices" }>
 
@@ -216,7 +217,6 @@ function OrderMenu({ block, view, onOrder }: {
   }
   const title = block.title + "排序"
   return (
-    <div className="tj-order">
       <Dropdown placement="bottom-end" classNames={{ content: "tj-order-menu" }}>
         <DropdownTrigger>
           <Button type="button" variant="flat" size="sm" radius="full" className="tj-order-button"
@@ -232,7 +232,6 @@ function OrderMenu({ block, view, onOrder }: {
           {view.available.map(key => <DropdownItem key={key}>{labels[key]}</DropdownItem>)}
         </DropdownMenu>
       </Dropdown>
-    </div>
   )
 }
 
@@ -241,6 +240,7 @@ export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Ac
 }) {
   const [expanded, setExpanded] = useState(false)
   const [order, setOrder] = useState<TransportOrder>("recommended")
+  const [times, setTimes] = useState(allTimes)
   const name = useId()
   const view = useMemo(() => block.kind === "transport" && block.options.length > 1
     ? orderTransport(block.options, order) : undefined, [block.kind, block.options, order])
@@ -250,14 +250,31 @@ export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Ac
   const onSelect = useCallback((optionId: string) => {
     save.current?.({ type: "select", blockId: block.id, optionId })
   }, [block.id])
-  const options = view?.options ?? block.options
+  const timed = useMemo(() => ({
+    departures: !!view?.options.some(o => o.departureAt),
+    arrivals: !!view?.options.some(o => o.arrivalAt),
+  }), [view])
+  const filtering = (timed.departures || timed.arrivals) && !!filterLabel(times)
+  const options = useMemo(() => {
+    const rows = view?.options ?? block.options
+    return filtering ? rows.filter(o => matchesTime(o, times)) : rows
+  }, [block.options, view, times, filtering])
+  const selected = filtering && block.options.find(o => o.id === block.selectedId)
   const preview = block.kind === "transport" ? null : new Set(options.slice(0, PREVIEW_LENGTH).map(option => option.id))
   // Keep the current selection visible even if it isn't one of the first options.
   if (preview && block.selectedId && options.some(option => option.id === block.selectedId)) preview.add(block.selectedId)
   const hidden = preview ? options.length - preview.size : 0
   return (
     <>
-      {view && view.available.length > 1 && <OrderMenu block={block} view={view} onOrder={setOrder} />}
+      {view && (timed.departures || timed.arrivals || view.available.length > 1) && (
+        <div className="tj-order">
+          {(timed.departures || timed.arrivals) && <TimeMenu title={block.title} value={times}
+            onChange={setTimes} count={options.length} {...timed} />}
+          {view.available.length > 1 && <OrderMenu block={block} view={view} onOrder={setOrder} />}
+        </div>
+      )}
+      {filtering && <ActiveTimes value={times} onChange={setTimes} count={options.length}
+        selection={selected && !options.includes(selected) ? selected.title : undefined} />}
       <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}
         data-long-list={block.kind === "transport" && options.length > 40 ? true : undefined}>
         {options.map(option =>

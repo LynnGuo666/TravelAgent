@@ -1,0 +1,75 @@
+.tj-order, .tj-active-time, .tj-active-time button, .tj-time-foot, .tj-clocks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tj-time-pop {
+  background: var(--tj-surface);
+  color: var(--tj-ink);
+  border: 1px solid var(--tj-line);
+  padding: 0;
+}
+.tj-time-fields {
+  width: min(334px, calc(100vw - 36px));
+  padding: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tj-time-fields fieldset { min-width: 0; padding: 0; margin: 0 0 14px; border: none; }
+.tj-time-fields legend { font-weight: 600; font-size: 14px; margin-bottom: 7px; }
+.tj-presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.tj-presets button, .tj-active-time button {
+  background: var(--tj-tint);
+  color: var(--tj-ink);
+  min-height: 32px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.tj-time-fields :is(button, input):focus-visible {
+  outline: 2px solid var(--tj-primary);
+  outline-offset: 1px;
+}
+.tj-presets button[aria-pressed="true"], .tj-active-time button, .tj-order-button[data-active] {
+  color: var(--tj-action);
+  background: var(--tj-selected);
+}
+.tj-clocks { margin-top: 8px; color: var(--tj-muted); gap: 10px; }
+.tj-clocks input {
+  min-width: 0;
+  flex: 1 1 0;
+  height: 36px;
+  border: 1px solid var(--tj-line);
+  border-radius: 9px;
+  font-size: 14px;
+  background: var(--tj-surface);
+  color: var(--tj-ink);
+  padding: 0 8px;
+}
+.tj-time-foot { justify-content: space-between; color: var(--tj-muted); }
+.tj-active-time {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--tj-muted);
+  margin-bottom: 8px;
+  gap: 4px 10px;
+}
+.tj-active-time button { padding: 3px 10px; min-height: 30px; text-align: left; }
+@container blocks (max-width: 580px) {
+  .tj-section--choices:has(> .tj-order) > .tj-heading { grid-column: 1 / -1; margin-bottom: 6px; }
+  .tj-section--choices:has(> .tj-order) > .tj-order { grid-column: 1 / -1; margin-bottom: 8px; }
+  .tj-section--choices:has(> .tj-order) .tj-heading:has(> .tj-service-count) {
+    display: flex;
+    align-items: baseline;
+  }
+  .tj-section--choices:has(> .tj-order) .tj-heading .tj-service-count { margin-left: auto; }
+}
+@media (pointer: coarse) {
+  .tj-clocks input { font-size: 16px; height: 42px; }
+  .tj-presets button, .tj-active-time button, .tj-time-foot button { min-height: 38px; }
+}
+@media print { .tj-time-pop, .tj-order { display: none; } }

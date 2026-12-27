@@ -1,9 +1,10 @@
 @import "leaflet/dist/leaflet.css";
 @import "./offers.css";
+@import "./transport-time.css";
 
 /* HeroUI v2 defaults also work when a map is mounted without a theme provider.
    The sorting menu is portalled outside .tj-page. */
-.tj-page, .tj-map, .tj-order-menu {
+.tj-page, .tj-map, .tj-order-menu, .tj-time-pop {
   --tj-primary: hsl(var(--heroui-primary, 212.02 100% 46.67%));
   --tj-on-primary: hsl(var(--heroui-primary-foreground, 0 0% 100%));
   --tj-ink: hsl(var(--heroui-foreground, 201.82 24.44% 8.82%));
@@ -17,7 +18,7 @@
   --tj-warning-bg: hsl(var(--heroui-warning-50, 54.55 91.67% 95.29%));
 }
 @media screen {
-  .dark :is(.tj-page, .tj-map, .tj-order-menu) {
+  .dark :is(.tj-page, .tj-map, .tj-order-menu, .tj-time-pop) {
     color-scheme: dark;
     --tj-ink: hsl(var(--heroui-foreground, 210 5.56% 92.94%));
     --tj-surface: hsl(var(--heroui-content1, 240 5.88% 10%));
