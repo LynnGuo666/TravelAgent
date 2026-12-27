@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChartNoAxesColumn, LogOut, RefreshCw, ScanSearch } from 'lucide-react'
-import type { AdminOverview } from '@travel/domain'
+import { ChartNoAxesColumn, CircleCheck, Database, LogOut, RefreshCw, ScanSearch } from 'lucide-react'
+import type { AdminOverview, SourcePolicy } from '@travel/domain'
 import { Brand, Notice, Spinner } from '../primitives'
-import { AdminError, adminApi, type Diagnosis } from './api'
+import { AdminError, adminApi, type CredentialChanges, type Diagnosis } from './api'
 import { Diagnostics, Overview } from './Overview'
+import { Sources } from './Sources'
 import './admin.css'
 
 const sections = [
   ['overview', '运行概况', ChartNoAxesColumn],
+  ['sources', '数据源', Database],
   ['diagnostics', '联网自检', ScanSearch],
 ] as const
 const eventName = 'travel:admin:session'
-type Action = 'read' | 'login' | 'logout' | 'diagnose'
+type Action = 'read' | 'login' | 'logout' | 'diagnose' | 'save'
 type Page = (typeof sections)[number][0]
 
 export default function Admin() {
@@ -19,6 +21,8 @@ export default function Admin() {
   const [login, setLogin] = useState(false)
   const [page, setPage] = useState<Page>('overview')
   const [report, setReport] = useState<Diagnosis>()
+  const [draft, setDraft] = useState<SourcePolicy>()
+  const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<Action | null>('read')
   const active = useRef<AbortController | null>(null)
@@ -32,6 +36,7 @@ export default function Admin() {
     active.current = current
     setBusy(action)
     setError('')
+    setSaved('')
     try {
       await operation(current.signal)
     } catch (cause) {
@@ -40,6 +45,7 @@ export default function Admin() {
       if (status === 401 || status === 404) {
         setData(undefined)
         setReport(undefined)
+        setDraft(undefined)
         setLogin(status === 401)
         setPage('overview')
         if (status === 404) setError('管理功能尚未开启。请在服务端配置 TRAVEL_ADMIN_PASSWORD 后重试。')
@@ -47,6 +53,7 @@ export default function Admin() {
         else if (action !== 'read') setError('管理会话已过期，请重新登录。')
       } else if (status === 429) setError('请求过于频繁，请稍后再试。')
       else if (action === 'logout') setError('退出失败，请检查网络并重试。')
+      else if (action === 'save') setError('未能确认设置是否已保存，请核对服务端配置后重试。')
       else setError('管理请求未完成，请检查服务状态和网络后重试。')
     } finally {
       if (active.current === current) {
@@ -58,8 +65,22 @@ export default function Admin() {
 
   const read = useCallback(async (signal: AbortSignal) => {
     const latest = await adminApi.read(signal)
-    if (!signal.aborted) setData(latest)
+    if (!signal.aborted) {
+      setData(latest)
+      setReport(undefined)
+      setDraft(undefined)
+    }
   }, [])
+
+  useEffect(() => {
+    if (error) document.querySelector('.admin > .notice')?.scrollIntoView({ block: 'nearest' })
+  }, [error])
+
+  useEffect(() => {
+    if (!saved) return
+    const timeout = window.setTimeout(() => setSaved(''), 3000)
+    return () => window.clearTimeout(timeout)
+  }, [saved])
 
   useEffect(() => {
     document.title = '管理 · 旅笺'
@@ -85,7 +106,7 @@ export default function Admin() {
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
-    const key = String(new FormData(form).get('key') ?? '')
+    const key = String(new FormData(form).get('key') ?? '').trim()
     form.reset()
     if (!key) return
     void run('login', async (signal) => {
@@ -107,6 +128,20 @@ export default function Admin() {
       setReport(undefined)
       const result = await adminApi.diagnose(signal)
       if (!signal.aborted) setReport(result)
+    })
+  }
+
+  function save(credentials?: CredentialChanges) {
+    if (!data || data.remote || (credentials && (!data.canSaveCredentials || draft))) return
+    const update = { revision: data.revision, policy: draft ?? data.policy, credentials }
+    void run('save', async (signal) => {
+      const result = await adminApi.save(update, signal)
+      if (signal.aborted) return
+      setData(result.data)
+      setReport(undefined)
+      setDraft(undefined)
+      if (result.conflict) setError('设置已在别处更改。本次未保存，已加载最新配置，请核对后重试。')
+      else setSaved(credentials ? '已更新凭据设置' : '已保存数据源设置')
     })
   }
 
@@ -153,7 +188,12 @@ export default function Admin() {
     <main className="admin">
       <header>
         <Brand compact />
-        <button type="button" className="button" disabled={!!busy} onClick={() => void run('read', read)}>
+        <button
+          type="button"
+          className="button"
+          disabled={!!busy || !!draft}
+          onClick={() => void run('read', read)}
+        >
           {busy === 'read' ? <Spinner /> : <RefreshCw size={16} />}刷新
         </button>
         <button
@@ -178,6 +218,7 @@ export default function Admin() {
           <button
             type="button"
             key={id}
+            disabled={busy === 'save'}
             aria-current={page === id ? 'page' : undefined}
             onClick={() => setPage(id)}
           >
@@ -187,9 +228,44 @@ export default function Admin() {
         ))}
       </nav>
       {error && <Notice>{error}</Notice>}
+      {draft && page !== 'sources' && (
+        <Notice>
+          数据源设置尚未保存。
+          <button type="button" onClick={() => setPage('sources')}>
+            返回编辑
+          </button>
+        </Notice>
+      )}
       {page === 'overview' && <Overview data={data} />}
+      {page === 'sources' && (
+        <Sources
+          data={data}
+          draft={draft}
+          busy={!!busy}
+          saving={busy === 'save'}
+          onDraft={setDraft}
+          onSave={save}
+        />
+      )}
       {page === 'diagnostics' && (
-        <Diagnostics disabled={!!busy} running={busy === 'diagnose'} onRun={diagnose} report={report} />
+        <Diagnostics
+          disabled={!!busy || !!draft}
+          running={busy === 'diagnose'}
+          onRun={diagnose}
+          report={report}
+        />
+      )}
+      {busy === 'save' && !draft && (
+        <span className="toast" role="status">
+          <Spinner />
+          正在更新凭据
+        </span>
+      )}
+      {saved && (
+        <span className="toast" role="status">
+          <CircleCheck size={17} />
+          {saved}
+        </span>
       )}
     </main>
   )

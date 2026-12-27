@@ -1,6 +1,8 @@
-import type { AdminOverview } from '@travel/domain'
+import type { AdminOverview, SourcePolicy } from '@travel/domain'
 
 export type Diagnosis = { lines: string[]; ok: boolean }
+export type CredentialChanges = Record<string, string | null>
+type SourceUpdate = { revision: number; policy: SourcePolicy; credentials?: CredentialChanges }
 
 export class AdminError extends Error {
   constructor(public status: number) {
@@ -32,4 +34,14 @@ export const adminApi = {
   login: (key: string, signal: AbortSignal) => request<void>('/session', 'POST', signal, { key }),
   logout: (signal: AbortSignal) => request<void>('/session', 'DELETE', signal),
   diagnose: (signal: AbortSignal) => request<Diagnosis>('/diagnostics', 'POST', signal, {}),
+  async save(update: SourceUpdate, signal: AbortSignal) {
+    try {
+      const data = await request<AdminOverview>('/sources', 'PUT', signal, update)
+      return { data, conflict: false }
+    } catch (error) {
+      if (!(error instanceof AdminError) || error.status !== 409) throw error
+      // Never replay a credential change against a new revision without review.
+      return { data: await adminApi.read(signal), conflict: true }
+    }
+  },
 }
