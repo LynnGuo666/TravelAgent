@@ -1,0 +1,15 @@
+{
+  "name": "@travel/store",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@travel/domain": "workspace:*",
+    "postgres": "^3.4.7"
+  }
+}
