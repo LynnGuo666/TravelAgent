@@ -44,10 +44,10 @@ const block = z.discriminatedUnion('type', [
 ])
 
 export const publish = z.strictObject({
-  reply: text.max(1000).describe('默认用一句话说结果，修订只说变化和必要影响，不复述行程。'),
+  reply: text.max(1000).describe('默认用一句话说结果，修订只说变化和必要影响。查票时只说所列候选能支持的取舍或缺口，不逐班复述航司、时刻、核价状态，不按卡片位置指代班次。'),
   title: title.describe('短标题，如「杭州慢游」。').optional(),
   subtitle: text.describe('可省略。不要复述日期、人数或主标题。').optional(),
-  summary: text.describe('仅在有重要取舍时写一句，避免逐日概述。').optional(),
+  summary: text.describe('仅在有重要取舍时写一句，避免逐日概述。纯查票默认省略，具体差异写在选项内。').optional(),
   destination: title.optional(), startDate: z.iso.date().optional(), endDate: z.iso.date().optional(),
   travellers: z.number().int().min(1).max(100).optional(), warnings: z.array(title).max(100).optional(),
   blocks: z.array(block).max(100)
@@ -227,6 +227,19 @@ function oppositeLegs(a?: Option, b?: Option) {
     a.transportLeg.destinationCity === b.transportLeg.originCity
 }
 
+// Cards are sortable. A position-specific claim like “前两班的价格已核实”
+// is misleading when every displayed fare is verified, even before sorting.
+function checkFareSummary(page: Page, reply: string, summary?: string) {
+  if (page.blocks.some(b => b.type !== 'budget' && !(b.type === 'choices' && b.kind === 'transport'))) return
+  const fares = page.blocks.flatMap(b => b.type === 'choices' ? b.options : [])
+  if (fares.length < 2 || !fares.every(o => o.quote?.status === 'quoted')) return
+  const position = /[前后第]\s*[一二两三四五六七八九十\d]+\s*(?:班|趟|个选项)/u
+  const clauses = [reply, summary].join('\n').split(/[，。！？；\n]/u)
+  if (clauses.some(s => position.test(s) && /(?:价格|票价|报价|核价)/u.test(s) && s.includes('核'))) {
+    throw new DraftError('所列候选全部已有核价，卡片排序可变。沿用现有 ref，去掉按位置复述的报价和航司，简短说明实际取舍。', 'fare_summary')
+  }
+}
+
 function checkDates(page: Page) {
   const outside = (value?: string) => value && ((page.startDate && value < page.startDate) ||
     (page.endDate && value > page.endDate))
@@ -339,5 +352,6 @@ export function composePage(args: unknown, previous: Page | null, book: Evidence
   if (previous && isDeepStrictEqual(JSON.parse(JSON.stringify(page)), JSON.parse(JSON.stringify(previous)))) {
     throw new DraftError('没有实际变更，请落实用户要求或追问所需信息', 'no_change')
   }
+  checkFareSummary(page, reply, meta.summary)
   return { reply, page }
 }
