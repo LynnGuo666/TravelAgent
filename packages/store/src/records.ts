@@ -142,7 +142,7 @@ export async function snapshot(tx: Tx, tripId: string, revision: number) {
   if (!row) missing()
   return {
     version: { revision: row.revision, createdAt: row.created_at, summary: row.summary },
-    page: JSON.parse(row.page) as Page,
+    page: validatePage(JSON.parse(row.page)),
     confirmed: !!row.confirmed,
   }
 }
