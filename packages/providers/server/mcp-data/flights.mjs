@@ -82,7 +82,7 @@ export async function searchFlights(task, filters) {
     const saturated = await attempt({ ...hours, ...(flightMode === 'direct' && { flightMode }) });
     if (airlineCode && saturated) {
       // 飞猪能切换早晚排序，途牛的 TIME 只能在时段内按低价查。
-      const cuts = flyai ? [15] : [12, 18, 21];
+      const cuts = flyai ? [15] : [9, 12, 18, 21];
       const boundaries = [from, ...cuts.filter(h => h > from && h < to), to];
       for (let i = 1; i < boundaries.length; i++) {
         const window = windowFor(boundaries[i - 1], boundaries[i]);

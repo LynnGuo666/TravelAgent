@@ -32,6 +32,7 @@ test('指定航司时分时补查，过滤跨日和混合航司，保留真实�
       if (filters.flightMode === 'transfer') return [];
       if (filters.startHour === undefined) return first;
       if (filters.startHour === 0) return [{ ...first[0], id: 'different-position' }];
+      if (filters.startHour === 9) return [direct('CA4312', '10:00', '12:45', 850)];
       if (filters.startHour === 12) return [direct('CA4326', '13:30', '16:20', 1010)];
       if (filters.startHour === 18) return [direct('CA4324', '20:30', '23:15', 900)];
       return [direct('CA4336', '21:00', '23:45', 850), { ...direct('CA4458'), arrivalAt: '2027-01-09T01:40:00' }];
@@ -39,12 +40,12 @@ test('指定航司时分时补查，过滤跨日和混合航司，保留真实�
     searchFlyaiTransport: async (_, _from, _to, _day, filters) => filters.flightMode === 'transfer'
       ? [transit('CA2702'), transit('ZH2222'), transit(''), { ...direct('CA1000'), stops: 1 }] : [],
   }));
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   assert.equal(result.query.airlineCode, 'CA');
   assert.equal(result.query.flightMode, 'both');
-  assert.deepEqual(result.outboundFlights.map(o => o.flightNumber), ['CA4330', 'CA3639 · CA2702', 'CA4326', 'CA4324', 'CA4336']);
+  assert.deepEqual(result.outboundFlights.map(o => o.flightNumber), ['CA4330', 'CA3639 · CA2702', 'CA4312', 'CA4326', 'CA4324', 'CA4336']);
   assert.equal(result.summary.outboundFlights.lowestCompletePrice, 650);
-  assert.equal(result.summary.outboundFlights.completeCount, 4);
+  assert.equal(result.summary.outboundFlights.completeCount, 5);
   assert.ok(result.warnings.some(w => /部分航班/.test(w)));
 });
 
