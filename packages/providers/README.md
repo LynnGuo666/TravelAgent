@@ -38,6 +38,13 @@ const result = await transport.execute({
 
 Duffel 默认关闭。需在服务端同时设置 `TRAVEL_ENABLE_DUFFEL=1`、`DUFFEL_API_KEY`，且查询显式传 `travelTypes: ['flight'], sources: ['duffel']`。优先传大写三位 IATA 代码。仅调用官方[地点建议](https://duffel.com/docs/api/v2/places/get-place-suggestions)和[机票报价](https://duffel.com/docs/api/offer-requests/create-offer-request)，按 1 位成人经济舱单程查询。展示各航段实际承运方及原币种，报价可能过期。
 
+### 12306 MCP 0.3.11 的铁路查询
+
+- 社区客户端每个方向只需一次直达查询。上游设置 `limitedNum: 0`，在本地按出发日期、精确到分钟的时段和车次规则筛选后再排序。早期版本只读取前 30 班，会遗漏热门线路的晚班车。中转仍使用独立上限，默认 10 条，需要在本地判断新车次字头时最多 30 条，可用 `includeTransfers: false` 关闭。
+- `summary.outboundTrains.count` 和 `summary.returnTrains.count` 为筛选和去重后的匹配数，最低完整价和最短耗时均从全部匹配结果计算。每方向明细最多 60 条、192 KiB。超限时优先保留排序靠前的班次、完整报价的最早与最晚班次、各币种最低完整价及最短耗时，再分小时补足。此时 `summary` 对应方向的 `returnedCount` 表示实际展示条数，`warnings` 会标明截取情况。
+- 查询晚班可单独指定 `oneWay: true, earliestStartTime: 18.5, latestStartTime: 23`，即 18:30 至 23:00 前出发。往返同查时两个方向使用相同时段，若希望早去晚回请分两次查询。
+- 12306 的 HTTP 响应和单次车次文本上限均为 4 MiB。直达失败时保留可用的中转，并在未指定 `sources` 时仅对受影响的方向回退至已配置的 OTA。中转失败时保留直达。部分失败可查看 `providerStatus.rail12306.partialError` 与 `warnings`，不能当作无票。
+
 ## 独立运行
 
 以下命令在本包目录执行。将服务配置放在本包未跟踪的 `.env`，勿将密钥写入前端或版本库。直接引入包时由宿主加载配置。
