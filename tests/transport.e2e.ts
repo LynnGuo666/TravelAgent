@@ -50,6 +50,35 @@ test('统一入口保留草稿，空铁排序不改选择，同段只计一张�
   await expect(input).toHaveValue('')
 })
 
+test('只说目的地，补充后查高铁，再在原页扩展行程', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('描述你的旅行需求').fill('我想去北京')
+  await page.getByRole('button', { name: '发送', exact: true }).click()
+  const log = page.getByRole('log')
+  await expect(log).toContainText('什么时候去，有什么打算')
+  const url = page.url()
+  const chat = page.getByLabel('给旅笺发消息')
+  const send = page.getByRole('button', { name: '发送消息' })
+  const answer = '1 月 5 日从上海出发，找下午三点前到的高铁。'
+  await chat.fill(answer)
+  await send.click()
+  const tickets = page.getByRole('region', { name: '查票结果' })
+  await expect(tickets.locator('.tj-option-pick')).toContainText('G100')
+  await expect(tickets.locator('[data-travel-block]')).toHaveCount(2)
+  await expect(log.getByText(answer, { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(url)
+
+  await chat.fill('就坐这趟车，下午再帮我安排去景山公园走走。')
+  await send.click()
+  const plan = page.getByRole('region', { name: '旅行方案' })
+  await expect(plan.getByRole('heading', { name: '北京半日游' })).toBeVisible()
+  await expect(plan.locator('.tj-stop').first()).toContainText('G100')
+  await expect(plan.locator('.tj-stop').last()).toContainText('景山公园散步')
+  await expect(page.locator('.cost-shortcut')).toContainText('¥520')
+  await expect(page.locator('.plan-state')).toContainText('V2')
+  await expect(page).toHaveURL(url)
+})
+
 for (const [oldMode, request, number] of [
   ['train', '1 月 5 日上海飞北京，下午三点前落地的航班有哪些？', 'MU1000'],
   ['flight', '1 月 5 日上海去北京，哪趟高铁下午三点前能到？', 'G100'],

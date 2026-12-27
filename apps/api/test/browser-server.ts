@@ -22,10 +22,14 @@ const call = (name: string, args: object) => ({
 const model: ChatModel = {
   async complete(messages) {
     const text = messages.filter((m) => m.role === 'user').at(-1)?.content
-    if (text === '去杭州') return call('ask_user', { question: '什么时候去，有什么打算？' })
+    if (text === '去杭州' || text === '我想去北京')
+      return call('ask_user', { question: '什么时候去，有什么打算？' })
     if (text === '改名为湖边慢行')
       return call('publish_page', { title: '湖边慢行', reply: '保留了你的酒店选择。' })
-    const train = text === '1 月 5 日上海去北京，哪趟高铁下午三点前能到？'
+    const train =
+      text === '1 月 5 日上海去北京，哪趟高铁下午三点前能到？' ||
+      (text === '1 月 5 日从上海出发，找下午三点前到的高铁。' &&
+        messages.some((m) => m.role === 'user' && m.content.includes('我想去北京')))
     const flight = text === '1 月 5 日上海飞北京，下午三点前落地的航班有哪些？'
     const both = text === '1 月 5 日上海到北京，下午三点前到，坐高铁还是飞机划算？'
     if (train || flight || both) {
@@ -61,6 +65,24 @@ const model: ChatModel = {
         ],
       })
     }
+    if (text === '就坐这趟车，下午再帮我安排去景山公园走走。')
+      return call('publish_page', {
+        title: '北京半日游',
+        reply: '保留了去程高铁，补上了下午的安排。',
+        blocks: [
+          {
+            id: 'day',
+            type: 'timeline',
+            date: '2027-01-05',
+            title: '到达北京',
+            items: [
+              { choiceId: 'leg', title: '去程' },
+              { time: '15:00', title: '景山公园散步' },
+            ],
+          },
+        ],
+        order: ['leg', 'day', 'cost'],
+      })
     if (text === '杭州返沪') {
       if (messages.at(-1)?.role !== 'tool')
         return call('travel_search_transport', {
