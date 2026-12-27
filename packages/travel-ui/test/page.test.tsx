@@ -38,7 +38,7 @@ describe("页面消费统一行程数据", () => {
       {
         type: "choices", id: "ticket", title: "门票", kind: "ticket", selectedId: "one",
         options: [{ id: "one", title: "门票", quote: {
-          ...quote, status: "starting", basis: "ticket", date: "2027-01-15", amount: 458,
+          ...quote, status: "starting", basis: "ticket", visitDate: "2027-01-05", date: "2027-01-15", amount: 458,
         } }],
       },
       {
@@ -47,6 +47,8 @@ describe("页面消费统一行程数据", () => {
       }, budget,
     ])
     expect(html).toContain("¥458 起")
+    expect(html).toContain("计划游玩")
+    expect(html).toContain("2027-01-05")
     expect(html).toContain("起价对应")
     expect(html).toContain("2027-01-15")
     expect(html).toContain("待核实")

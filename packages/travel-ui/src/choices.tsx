@@ -53,7 +53,10 @@ function QuoteSource({ quote }: { quote: Quote }) {
         {quote.amount == null ? "暂无报价" : quoteStatus[quote.status]}
       </span>
       <span>{quote.source}</span>
-      {quote.date && (
+      {quote.visitDate && (
+        <span>计划游玩 <time dateTime={quote.visitDate}>{quote.visitDate}</time></span>
+      )}
+      {quote.date && (quote.date !== quote.visitDate || quote.status === "starting") && (
         <span>{quote.status === "starting" ? "起价对应 " : "价格日期 "}<time dateTime={quote.date}>{quote.date}</time></span>
       )}
       {observedAt && <span>查询于 {observedAt}</span>}
