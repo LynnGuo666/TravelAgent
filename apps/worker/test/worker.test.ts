@@ -25,7 +25,9 @@ it('示例不经过模型，预算在用户选房后重算', async () => {
 it('其他进程发出的取消通过租约检查中断运行中的调用', async () => {
   const task = await store.jobs.submit(user, { message: '行程' })
   let enter!: () => void
-  const entered = new Promise<void>(resolve => { enter = resolve })
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve
+  })
   let interrupted = false
   const worker = createWorker(store, {
     tools: [],
@@ -67,4 +69,40 @@ it('服务停止会重新排队，完成后重复领取无效，错误不透传�
   expect(failed.status).toBe('failed')
   expect(failed.error).not.toContain('SENSITIVE_KEY')
   expect(await worker.once()).toBe(false)
+})
+
+it('单独的投递循环不阻塞行程，通知失败不覆盖成功，取消不带出链接或内容', async () => {
+  const db = await Store.open(':memory:', 'http://localhost:4180', 'http://localhost:9000/hook')
+  const error = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const task = await db.jobs.submit(user, { message: '私密请求', demo: true })
+    const webhook = vi.fn().mockRejectedValueOnce(new Error('秘密')).mockResolvedValue(undefined)
+    const worker = createWorker(db, { tools: [], webhook })
+    await worker.once()
+    expect(webhook).not.toHaveBeenCalled()
+    expect(await worker.deliverOne()).toBe(true)
+    expect(await worker.deliverOne()).toBe(false)
+    expect((await db.jobs.get(user, task.id)).status).toBe('completed')
+    expect(JSON.stringify(error.mock.calls)).not.toContain('秘密')
+    const cancelled = await db.jobs.submit(user, { message: '不要公开' })
+    await db.jobs.cancel(user, cancelled.id)
+    const controller = new AbortController()
+    webhook.mockImplementationOnce(async () => {
+      controller.abort()
+    })
+    await worker.serve(controller.signal)
+    expect(webhook.mock.calls.map(([payload]) => payload)).toEqual(
+      [task, cancelled].map((t, i) => ({
+        id: t.id,
+        taskId: t.id,
+        tripId: t.tripId,
+        status: i ? 'cancelled' : 'completed',
+        updatedAt: expect.any(String),
+      })),
+    )
+    expect(await worker.deliverOne()).toBe(false)
+  } finally {
+    error.mockRestore()
+    await db.close()
+  }
 })

@@ -14,6 +14,7 @@
     "@travel/domain": "workspace:*",
     "@travel/config": "workspace:*",
     "@travel/agent": "workspace:*",
-    "@travel/providers": "workspace:*"
+    "@travel/providers": "workspace:*",
+    "@travel/webhook": "workspace:*"
   }
 }

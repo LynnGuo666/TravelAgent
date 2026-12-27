@@ -3,10 +3,13 @@ import { AgentError, ModelError, runAgent } from '@travel/agent'
 import type { AgentInput, AgentResult, Tool } from '@travel/domain'
 import { createProviders } from '@travel/providers'
 import type { Job, Store } from '@travel/store'
+import { createWebhook } from '@travel/webhook'
 import { example } from './example.js'
 
+export { createWebhook }
 export type Runner = (input: AgentInput) => Promise<AgentResult>
 type Options = {
+  webhook?: ReturnType<typeof createWebhook>
   run?: Runner
   tools?: Tool[]
   concurrency?: number
@@ -79,10 +82,24 @@ export function createWorker(store: Store, options: Options = {}) {
     await execute(job, signal)
     return true
   }
-  async function loop(signal: AbortSignal) {
+  async function deliverOne(signal: AbortSignal = new AbortController().signal) {
+    if (signal.aborted || !options.webhook) return false
+    const delivery = await store.outbox.claim()
+    if (!delivery) return false
+    let delivered = false
+    try {
+      await options.webhook(delivery.notice, signal)
+      delivered = true
+    } catch {
+      if (!signal.aborted) console.warn('任务通知投递失败，已尝试', delivery.receipt.attempt, '次')
+    }
+    await store.outbox.settle(delivery.receipt, delivered)
+    return true
+  }
+  async function loop(signal: AbortSignal, take: typeof once) {
     while (!signal.aborted) {
       try {
-        if (await once(signal)) continue
+        if (await take(signal)) continue
       } catch {
         console.error('任务队列连接暂不可用，稍后重试。')
       }
@@ -91,11 +108,14 @@ export function createWorker(store: Store, options: Options = {}) {
   }
   return {
     once,
+    deliverOne,
     cancel(id: string) {
       controllers.get(id)?.abort()
     },
     async serve(signal: AbortSignal) {
-      await Promise.all(Array.from({ length: options.concurrency ?? 2 }, () => loop(signal)))
+      const loops = Array.from({ length: options.concurrency ?? 2 }, () => loop(signal, once))
+      if (options.webhook) loops.push(loop(signal, deliverOne))
+      await Promise.all(loops)
     },
   }
 }
