@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @plugin "./hero.ts";
 @custom-variant dark (&:where(.dark, .dark *));
-@source "../node_modules/@heroui/theme/dist";
+/* Scan the v2 component definitions used by the web app and @travel/travel-ui. */
+@source "../node_modules/@heroui/theme/dist/components/{button,card,checkbox,chip,divider,drip,dropdown,form,input,listbox,menu,modal,popover,scroll-shadow,spinner,toggle}.js";
 @source "./**/*.tsx";
 @source "../../../packages/travel-ui/src/**/*.tsx";
