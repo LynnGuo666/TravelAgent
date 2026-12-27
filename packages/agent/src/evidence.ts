@@ -39,6 +39,12 @@ function date(value: unknown) {
   return Number.isFinite(day.getTime()) && day.toISOString().startsWith(first) ? first : undefined
 }
 
+// Keep relative dates in past messages and tool responses on the agent clock.
+export function modelTime(instant: string) {
+  const local = new Date(Date.parse(instant) + 8 * 3600_000)
+  return Number.isFinite(local.getTime()) ? local.toISOString().replace('Z', '+08:00') : undefined
+}
+
 function amount(value: unknown) {
   return typeof value === 'number' && value >= 0 && value <= 1e9 ? value : null
 }
@@ -328,8 +334,7 @@ export class EvidenceBook {
     const requestedSources = Array.isArray(args.sources) ? args.sources : []
     return {
       ok: true, queryId: search.id, count: search.entries.length,
-      // Match the agent clock near midnight. Persist the original instant on the quote.
-      observedAt: new Date(Date.parse(observedAt) + 8 * 3600_000).toISOString().replace('Z', '+08:00'),
+      observedAt: modelTime(observedAt),
       warnings: stringList(output.warnings), provider: short(output.provider) || undefined,
       address: short(output.address) || undefined, fallbackFrom: short(output.fallbackFrom) || undefined,
       sources: isRow(output.providerStatus) ? Object.entries(output.providerStatus)

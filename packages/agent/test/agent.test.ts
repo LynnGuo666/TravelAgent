@@ -97,12 +97,48 @@ describe('旅行专家', () => {
     expect(result).toEqual({ page: { ...previous, title }, reply })
   })
 
-  it('允许自主追问，不会在缺少信息时强制运行查询或创建页面', async () => {
-    const execute = vi.fn(stay.execute)
-    const model = script(call('ask_user', { question: '从哪里出发？' }))
-    const result = await createAgent({ model })(input({ tools: [{ ...stay, execute }] }))
-    expect(result).toEqual({ reply: '从哪里出发？', page: null })
+  it('来意未明可直接追问，跨午夜的简短补充带上原问题、发言时间和用户原话', async () => {
+    const first = '明天去杭州'
+    const question = '从哪里出发，这趟有什么打算？'
+    const answer = '上海出发，上午十点前到的高铁有哪些？'
+    const search = { originCity: '上海', destination: '杭州', startDate: day, oneWay: true,
+      travelTypes: ['train'], arriveBy: '10:00' }
+    const execute = vi.fn(async () => ({ outboundTrains: [{
+      trainNumber: 'G1', provider: '12306', priceComplete: true, currency: 'CNY', totalPrice: 70,
+      departureAt: day + 'T08:00:00', arrivalAt: day + 'T09:00:00',
+    }] }))
+    const lodging = vi.fn(stay.execute)
+    const tools = [{ name: 'travel_search_transport', description: '查票', inputSchema: { type: 'object' }, execute },
+      { ...stay, execute: lodging }]
+    const model = script(messages => {
+      expect(messages[0]!.content).toContain('不让用户先选模式')
+      expect(messages.at(-1)).toEqual({ role: 'user', content: first })
+      return call('ask_user', { question })
+    }, messages => {
+      expect(messages.at(-1)).toEqual({ role: 'user', content: answer })
+      expect(JSON.parse(messages[1]!.content.split('\n')[1]!)).toMatchObject({
+        history: [
+          { role: 'user', content: first, createdAt: '2027-01-04T23:59:00.000+08:00' },
+          { role: 'assistant', content: question },
+        ],
+        currentPage: null,
+      })
+      return call('travel_search_transport', search)
+    }, publish({ title: '沪杭高铁', reply: '已查到可选班次。', blocks: [
+      { id: 'out', type: 'choices', kind: 'transport', title: '去程', options: [{ id: 'a', ref: 'q1.1' }] },
+      { id: 'cost', type: 'budget', title: '票价' },
+    ] }))
+    const run = createAgent({ model })
+    const result = await run(input({ tools, message: first, now: '2027-01-04T23:59:00+08:00' }))
+    expect(result).toEqual({ reply: question, page: null })
     expect(execute).not.toHaveBeenCalled()
+    const next = await run(input({ tools, message: answer, now: day + 'T00:01:00+08:00', history: [
+      { role: 'user', content: first, createdAt: '2027-01-04T15:59:00Z' },
+      { role: 'assistant', content: result.reply, createdAt: '2027-01-04T15:59:04Z' },
+    ] }))
+    expect(execute).toHaveBeenCalledExactlyOnceWith(search, expect.any(AbortSignal))
+    expect(lodging).not.toHaveBeenCalled()
+    expect(next.page!.blocks).toMatchObject([{ kind: 'transport', options: [{ transportMode: 'train' }] }, { type: 'budget' }])
   })
 
   it('纯自然语言查差旅，模型可按到站时限检索并在同程重复计费后纠正为单一备选组', async () => {

@@ -110,7 +110,7 @@ function key(value: unknown): string {
 }
 
 const labels = new Map([
-  ['travel_search_transport', '比较车次与航班'], ['travel_search_stays', '核查住宿报价'],
+  ['travel_search_transport', '查询班次与票价'], ['travel_search_stays', '核查住宿报价'],
   ['travel_search_attractions', '核对门票日期'], ['travel_search_places', '查找沿途地点'],
   ['travel_map_geocode', '定位地点'], ['travel_map_reverse_geocode', '核对地址'],
   ['travel_map_search_places', '查找附近地点'], ['travel_map_directions', '检查交通衔接'],
@@ -209,9 +209,8 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
     // handoff. Keep the original hard limits, including time to fix validation.
     closing ||= researchTurns <= 0 || callsLeft === 0 || stalled >= 2 ||
       Date.now() - startTime >= timeBudget - Math.min(timeBudget * 0.3, 100_000)
-    const progress = input.previous ? '结合现有选择，核对调整方案' : '梳理旅行需求和可行方案'
-    await input.onProgress(closing ? '核对已有资料，编排行程页面' :
-      turnIndex === 0 ? progress : '整理查询结果与行程安排')
+    const progress = input.previous ? '核对已有选择和新要求' : '理解出行需求'
+    await input.onProgress(closing ? '核对结果' : turnIndex === 0 ? progress : '整理查询结果')
     const messages = turnContext(base, rounds, {
       closing, remaining, callsLeft, researchTurns, stalled,
       ledger: closing || rounds.length < turnIndex ? book.snapshot() : [],
