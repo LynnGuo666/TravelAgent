@@ -58,24 +58,32 @@ export function normalizePhotonGeocode(payload, fallbackName) {
   };
 }
 
-export function normalizeNominatimReverse(payload, lat, lng) {
-  const address = payload?.address || {};
-  const parts = [address.state, address.city || address.town, address.suburb || address.city_district, address.road].filter(Boolean);
+export function normalizeNominatimReverse(payload) {
+  if (payload?.error) throw new Error('Nominatim 反查未成功');
+  const text = value => typeof value === 'string' && value.trim() || null;
+  const fields = payload?.address || {};
+  const components = {
+    country: text(fields.country),
+    province: text(fields.state),
+    city: text(fields.city) || text(fields.town) || text(fields.county),
+    district: text(fields.suburb) || text(fields.city_district),
+    adcode: null,
+    township: text(fields.village),
+    street: text(fields.road),
+    number: text(fields.house_number),
+  };
+  const parts = [components.province, components.city, components.district, components.township, components.street];
+  const address = text(payload?.display_name) || [...new Set(parts.filter(Boolean))].join('');
+  // A coordinate echo or an empty response must not become a successful address.
+  if (!/\p{L}/u.test(address)) throw new Error('Nominatim 没有返回可用的地址');
   return {
     provider: 'OpenStreetMap (Nominatim)',
     coordinateSystem: 'WGS-84',
     coordinateNote: 'OSM 用 WGS-84；国内高德是 GCJ-02，混用时会有几百米偏移',
-    address: payload?.display_name || parts.join('') || `${lat},${lng}`,
-    components: {
-      country: address.country || null,
-      province: address.state || null,
-      city: address.city || address.town || address.county || null,
-      district: address.suburb || address.city_district || null,
-      adcode: null,
-      township: address.village || null,
-      street: address.road || null,
-      number: address.house_number || null,
-    },
+    attribution: '© OpenStreetMap contributors · https://www.openstreetmap.org/copyright',
+    warnings: ['反查返回附近已收录地点的地址，实际位置可能有偏差。'],
+    address,
+    components,
     count: 0,
     pois: [],
   };
@@ -133,7 +141,7 @@ export async function reverseGeocode(lat, lng) {
   const startedAt = Date.now();
   try {
     const payload = await get(`${NOMINATIM}/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-CN`);
-    const result = normalizeNominatimReverse(payload, lat, lng);
+    const result = normalizeNominatimReverse(payload);
     recordUsage('osm', { ok: true, ms: Date.now() - startedAt, count: result.count });
     return result;
   } catch (error) {
