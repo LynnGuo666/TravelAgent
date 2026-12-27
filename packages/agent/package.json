@@ -1,0 +1,17 @@
+{
+  "name": "@travel/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@travel/ai": "workspace:*",
+    "@travel/domain": "workspace:*",
+    "ajv": "^8.17.1",
+    "zod": "^4.1.0"
+  }
+}

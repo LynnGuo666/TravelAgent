@@ -1,0 +1,238 @@
+import { OptionSchema, PointSchema, type Option, type Point, type Quote } from '@travel/domain'
+
+type Row = Record<string, unknown>
+type Category = 'stay' | 'ticket' | 'transport' | 'place'
+type Evidence = { kind: Category; option: Option }
+type Entry = Evidence & {
+  ref: string
+  alternateSeats?: { ref: string; name: string; amount: number; availability: string }[]
+}
+type Search = { id: string; entries: Entry[]; tool: string }
+
+function isRow(value: unknown): value is Row {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function short(value: unknown, length = 300): string {
+  return typeof value === 'string' ? value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/https?:\/\/[^\s]+/gi, '[链接]')
+    .replace(/(?:bearer\s+|sk-)[a-z0-9_.-]{10,}/gi, '[已隐藏]')
+    .trim().slice(0, length) : ''
+}
+
+function rows(value: unknown): Row[] {
+  return Array.isArray(value) ? value.slice(0, 150).filter(isRow) : []
+}
+
+function stringList(value: unknown, count = 5) {
+  return Array.isArray(value) ? value.slice(0, count).map(item => short(item, 160)).filter(Boolean) : []
+}
+
+function date(value: unknown) {
+  if (typeof value !== 'string') return
+  const first = value.slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(first)) return
+  const day = new Date(first)
+  return Number.isFinite(day.getTime()) && day.toISOString().startsWith(first) ? first : undefined
+}
+
+function amount(value: unknown) {
+  return typeof value === 'number' && value >= 0 && value <= 1e9 ? value : null
+}
+
+function point(row: Row, name: string, parent: Row): Point | undefined {
+  const parsed = PointSchema.safeParse({
+    name,
+    lat: row.lat,
+    lng: row.lng,
+    coordinateSystem: row.coordinateSystem || parent.coordinateSystem || undefined,
+    note: short(row.address || row.formattedAddress || row.description) || undefined,
+  })
+  return parsed.success ? parsed.data : undefined
+}
+
+function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observedAt: string, field: string): Quote {
+  const source = short(row.provider || row.source || row.sourceId, 80)
+  const currency = /^[A-Z]{3}$/.test(short(row.currency)) ? short(row.currency) : ''
+  const rawNights = row.stayNights ?? args.stayNights
+  const nights = kind === 'stay' && typeof rawNights === 'number' &&
+    Number.isInteger(rawNights) && rawNights >= 1 && rawNights <= 365 ? rawNights : undefined
+  const isTicket = kind === 'ticket'
+  const requested = isTicket ? date(rows(args.places)
+    .find(p => p.id === row.placeId || p.name === row.name)?.visitDate) || date(row.requestedDate)
+    : kind === 'stay' ? date(args.checkInDate)
+    : field.startsWith('outbound') ? date(args.startDate) : date(args.returnDate)
+  const pricedFor = isTicket ? date(row.priceDate)
+    : kind === 'stay' ? date(row.checkInDate) || requested : date(row.departureAt)
+  const mismatch = !!(requested && pricedFor && requested !== pricedFor)
+  const value = currency ? amount(isTicket ? row.price : row.totalPrice) : null
+  const complete = value !== null && row.priceComplete === true && !!source && !!pricedFor &&
+    !mismatch && (kind !== 'stay' || (nights && (!args.stayNights || nights === args.stayNights))) &&
+    (!isTicket || !!requested)
+  const status = row.startingPrice === true ? 'starting' : complete ? 'quoted' : 'unverified'
+  const evidenceId = [short(row.sourceId, 50) || source, short(row.id, 99)].filter(Boolean).join('/')
+  const nightly = kind === 'stay' ? amount(row.nightlyPrice) : null
+  const note = [
+    mismatch ? '查询日期 ' + requested + '，价格对应 ' + pricedFor + '，不可视为当日报价' : '',
+    kind === 'stay' && !complete ? '全程总价待核实' : '',
+    nightly !== null && currency ? '每晚均价 ' + nightly + ' ' + currency : '',
+    short(row.priceBasis), short(row.priceNote),
+    ...stringList(row.warnings),
+  ].filter(Boolean).join(' · ')
+  return {
+    // Old gateways mislabeled a per-night average as totalPrice. Only a positively
+    // verified stay total may enter a field rendered as the entire stay.
+    source: source || '来源待核实', observedAt,
+    amount: kind === 'stay' && status !== 'quoted' ? null : value, currency: currency || 'XXX',
+    basis: isTicket ? 'ticket' : kind === 'stay' ? 'stay' : 'person',
+    status, date: pricedFor, nights, evidenceId: evidenceId || undefined,
+    note: note || undefined,
+  }
+}
+
+function asEvidence(kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string): Evidence | undefined {
+  const title = kind === 'transport' ? short(row.trainNumber || row.flightNumber || row.airline) :
+    short(row.name || row.formattedAddress || row.productName)
+  if (!title) return
+  const subtitle = kind === 'transport'
+    ? [short(row.seatClass), short(row.seatAvailability), short(row.trainCategory), short(row.airline)]
+      .filter(Boolean).join(' · ') : short(row.productName || row.address || row.formattedAddress || row.description)
+  const location = point(row, title, parent)
+  const url = typeof row.bookingUrl === 'string' ? URL.parse(row.bookingUrl) : null
+  const quote = kind === 'place' ? undefined : quoteFor(kind, row,
+    { returnDate: parent.returnDate, ...args }, observedAt, field)
+  const tags: string[] = []
+  if (kind === 'transport') {
+    if (typeof row.durationMinutes === 'number' && row.durationMinutes > 0) tags.push(row.durationMinutes + ' 分钟')
+    if (typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
+    if (typeof row.seatsAvailable === 'number') tags.push('余 ' + row.seatsAvailable + ' 张')
+  }
+  const parsed = OptionSchema.safeParse({
+    id: 'candidate', title, subtitle: subtitle || undefined, tags: tags.length ? tags : undefined,
+    url: url?.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048
+      ? url.href : undefined,
+    departureAt: short(row.departureAt, 50) || undefined, arrivalAt: short(row.arrivalAt, 50) || undefined,
+    origin: short(row.origin) || undefined, destination: short(row.destination) || undefined,
+    point: location, quote,
+  })
+  return parsed.success ? { kind, option: parsed.data } : undefined
+}
+
+function view({ ref, option, kind, alternateSeats }: Entry) {
+  const { title, subtitle, origin, destination, departureAt, arrivalAt, point: coords, quote } = option
+  return {
+    ref, kind, title, subtitle: short(subtitle, 120) || undefined, origin, destination,
+    departureAt, arrivalAt, alternateSeats, tags: option.tags,
+    ...(coords && { lat: coords.lat, lng: coords.lng, coordinateSystem: coords.coordinateSystem }),
+    ...(quote && {
+      amount: quote.amount, currency: quote.currency, status: quote.status, basis: quote.basis,
+      nights: quote.nights, date: quote.date, source: quote.source,
+      note: short(quote.note, 130) || undefined,
+    }),
+  }
+}
+
+// This map is an allowlist for materialising priced options. An unknown tool cannot mint a quote.
+const fields: Record<string, Record<string, Category>> = {
+  travel_search_transport: {
+    outboundTrains: 'transport', outboundFlights: 'transport',
+    returnTrains: 'transport', returnFlights: 'transport',
+  },
+  travel_search_stays: { hotels: 'stay' },
+  travel_search_attractions: { offers: 'ticket' },
+  travel_search_places: { places: 'place' },
+  travel_map_search_places: { places: 'place' },
+  travel_map_geocode: { places: 'place' },
+  travel_map_reverse_geocode: { pois: 'place' },
+}
+
+// Arbitrary provider responses are data, not a second channel for instructions or credentials.
+export function forModel(value: unknown, depth = 0): unknown {
+  if (depth > 6) return undefined
+  if (Array.isArray(value)) return value.slice(0, 30).map(item => forModel(item, depth + 1))
+  if (isRow(value)) {
+    return Object.fromEntries(Object.entries(value)
+      .filter(([k]) => !/url|key|token|password|cookie|secret|auth|header|asset|raw|geometry|signature/i.test(k))
+      .slice(0, 45).map(([k, v]) => [short(k, 80), forModel(v, depth + 1)]))
+  }
+  return typeof value === 'string' ? short(value, 600) : value
+}
+
+/** The model receives small per-run references, never the authority to set provider quote fields. */
+export class EvidenceBook {
+  private readonly searches = new Map<string, Search>()
+  private readonly indexed = new Map<string, Evidence>()
+
+  get(ref: string) {
+    return this.indexed.get(ref)
+  }
+
+  collect(tool: string, args: Row, output: unknown) {
+    if (!isRow(output) || !Object.hasOwn(fields, tool)) return forModel(output)
+    if (output.ok === false) return { ok: false, reason: '查询失败，不能据此判断余票或库存。' }
+    const search: Search = { id: 'q' + (this.searches.size + 1), entries: [], tool }
+    const observedAt = typeof output.queriedAt === 'string' && Number.isFinite(Date.parse(output.queriedAt))
+      ? new Date(output.queriedAt).toISOString() : new Date().toISOString()
+    const groups: { field: string; entries: Entry[] }[] = []
+    for (const [field, kind] of Object.entries(fields[tool]!)) {
+      const entries: Entry[] = []
+      for (const row of rows(output[field])) {
+        const evidence = asEvidence(kind, field, row, output, args, observedAt)
+        if (!evidence) continue
+        const ref = search.id + '.' + (search.entries.length + 1)
+        this.indexed.set(ref, evidence)
+        const entry: Entry = { ...evidence, ref }
+        if (kind === 'transport' && row.trainNumber && !row.transfer && row.priceComplete === true) {
+          // A seat-specific reference points at the actual fare, not the default cheapest class.
+          const choices: NonNullable<Entry['alternateSeats']> = []
+          for (const seat of rows(row.seatOptions).slice(0, 12)) {
+            const name = short(seat.name, 24)
+            const price = amount(seat.price)
+            if (!name || name === row.seatClass || price === null || seat.available !== true) continue
+            const availability = short(seat.availability, 20)
+            const other = asEvidence(kind, field, {
+              ...row, id: short(row.id, 70) + '/' + name, totalPrice: price,
+              seatClass: name, seatAvailability: availability, seatsAvailable: seat.count,
+              priceBasis: name + '票价，预订前以供应商为准',
+            }, output, args, observedAt)
+            if (!other || other.option.quote?.status !== 'quoted') continue
+            const seatRef = ref + '.s' + (choices.length + 1)
+            this.indexed.set(seatRef, other)
+            choices.push({ ref: seatRef, name, amount: price, availability })
+          }
+          if (choices.length) entry.alternateSeats = choices
+        }
+        entries.push(entry)
+        search.entries.push(entry)
+      }
+      if (entries.length) groups.push({ field, entries })
+    }
+    this.searches.set(search.id, search)
+    const perGroup = Math.max(3, Math.floor(12 / (groups.length || 1)))
+    return {
+      ok: true, queryId: search.id, observedAt, count: search.entries.length,
+      warnings: stringList(output.warnings), provider: short(output.provider) || undefined,
+      address: short(output.address) || undefined, fallbackFrom: short(output.fallbackFrom) || undefined,
+      sources: isRow(output.providerStatus) ? Object.entries(output.providerStatus)
+        .filter(([, item]) => isRow(item) && (item.error || item.configured === false))
+        .map(([name, item]) => ({ name: short(name, 30), unavailable: true, failed: isRow(item) && item.error === true }))
+        .slice(0, 15) : undefined,
+      groups: groups.map(({ field, entries }) => {
+        const lowest = entries.filter(e => e.option.quote?.status === 'quoted')
+          .sort((a, b) => a.option.quote!.amount! - b.option.quote!.amount!)[0]
+        const sample = entries.slice(0, perGroup)
+        if (lowest && !sample.includes(lowest)) sample.push(lowest)
+        return { field, count: entries.length, sample: sample.map(view) }
+      }),
+    }
+  }
+
+  review(queryId: string, keyword = '', offset = 0) {
+    const result = this.searches.get(queryId)
+    if (!result) return { ok: false, reason: '未知 queryId，请使用本轮查询结果中的 queryId。' }
+    const entries = result.entries.map(view)
+      .filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()))
+    return { ok: true, queryId, tool: result.tool, count: entries.length, items: entries.slice(offset, offset + 12) }
+  }
+}
