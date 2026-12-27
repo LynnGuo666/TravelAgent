@@ -47,6 +47,16 @@ it('默认关闭管理入口，本机浏览器也无法隐式进入', async () =
   expect((await app.request('/v1/admin/session', { method: 'POST' })).status).toBe(404)
   expect((await app.request('/v1/trips')).status).toBe(200)
 })
+it('单独显示地址反查的配置缺口，不披露服务器地址', async () => {
+  const cookie = await login()
+  const read = async () => (await call('/admin', 'GET', undefined, cookie)).text()
+  vi.stubEnv('TRAVEL_NOMINATIM_URL', '')
+  expect(await read()).toContain('地址反查未启用')
+  vi.stubEnv('TRAVEL_NOMINATIM_URL', 'https://geo.example.test/internal')
+  const configured = await read()
+  expect(configured).not.toContain('地址反查未启用')
+  expect(configured).not.toContain('geo.example.test')
+})
 it('管理会话与行程、服务和网页登录隔离，不回传私人行程', async () => {
   expect((await call('/admin')).status).toBe(401)
   expect((await call('/admin/session', 'POST', { key: config.apiKey })).status).toBe(401)

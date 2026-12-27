@@ -67,7 +67,7 @@ export const tools = [
       keyword: { ...string, description: '可选搜索关键词，如「博物馆」' } }, required: ['city'] } },
   { name: 'travel_map_geocode', description: '地理编码：地址 → 带 coordinateSystem 的坐标（省市区、adcode、匹配级别）。MapKit 无需 Key，不返回 adcode/level。',
     inputSchema: { type: 'object', properties: { address: string, city: string, provider: mapProvider }, required: ['address'] } },
-  { name: 'travel_map_reverse_geocode', description: '逆地理编码：提供经纬度及原始 coordinateSystem，返回结构化地址、行政区与周边 POI。MapKit 不返回周边 POI。',
+  { name: 'travel_map_reverse_geocode', description: '反查用户指定的一个公开地点，传经纬度及原始 coordinateSystem。附近地址可能有偏差。仅高德支持周边 POI。OSM 需单独配置反查服务，禁止批量反查。',
     inputSchema: { type: 'object', properties: { ...point.properties, provider: mapProvider }, required: point.required } },
   { name: 'travel_map_search_places', description: 'POI 搜索：名称、地址、坐标、电话、评分/人均（有则返回）。MapKit 不返回评分或人均消费。',
     inputSchema: { type: 'object', properties: { query: string, city: string,

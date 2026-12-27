@@ -36,10 +36,10 @@ const names: Record<(typeof sourceIds)[number], [string, string]> = {
   dida: ['道旅', '按入住日期查询酒店与整段住宿价格。'],
   flyai: ['飞猪', '查询地点、交通和门票。没有密钥时使用试用额度。'],
   tuniu: ['途牛', '查询机票、火车票与门票，需配置密钥。'],
-  amap: ['高德地图', '地点、坐标与路线。公交和骑行规划需要高德密钥。'],
+  amap: ['高德地图', '地点、坐标与路线。公交换乘方案和驾车途经点需要高德密钥。'],
   duffel: ['Duffel', '航班查询可能收费。需在服务端单独启用并在查询中指定。'],
   mapkit: ['Apple MapKit', '需可用的 macOS 地图服务。'],
-  osm: ['OpenStreetMap', '提供公开地点与坐标查询。'],
+  osm: ['OpenStreetMap', '提供公开地点搜索、路线与可选的单点地址反查。'],
   trip: ['Trip.com', '仅使用已开放的只读工具，连接成功不代表有库存。'],
 }
 const envNames: Record<CredentialId, string> = {
@@ -67,6 +67,8 @@ async function overview(store: Store, config: Settings): Promise<AdminOverview> 
       let description = summary
       if (!gateway && id === 'mapkit' && !mapkitAvailable())
         description = '本机未安装地图助手，查询时会跳过。可在 macOS 上构建后启用。'
+      if (!gateway && id === 'osm' && !process.env.TRAVEL_NOMINATIM_URL?.trim())
+        description = '提供公开地点搜索与路线。地址反查未启用，需在服务端配置 TRAVEL_NOMINATIM_URL。'
       if (!gateway && id === 'duffel' && process.env.TRAVEL_ENABLE_DUFFEL !== '1')
         description = '服务端已关闭付费查询。仅打开此开关或保存密钥都不会产生调用。'
       const keySupported = Object.hasOwn(envNames, id)
