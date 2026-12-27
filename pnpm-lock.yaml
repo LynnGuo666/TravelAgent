@@ -225,6 +225,9 @@ importers:
       '@travel/legacy':
         specifier: workspace:*
         version: link:../../packages/legacy
+      '@travel/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@travel/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

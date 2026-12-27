@@ -19,6 +19,7 @@
     "@travel/sdk": "workspace:*",
     "@hono/node-server": "^1.19.0",
     "hono": "^4.10.0",
-    "zod": "^4.1.0"
+    "zod": "^4.1.0",
+    "@travel/providers": "workspace:*"
   }
 }

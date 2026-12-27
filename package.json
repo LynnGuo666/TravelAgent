@@ -19,7 +19,8 @@
     "import:legacy": "node --env-file-if-exists=.env --import tsx apps/api/src/import.ts",
     "dev": "pnpm --filter @travel/web build && pnpm start",
     "dev:web": "pnpm --filter @travel/web dev",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "doctor": "node --env-file-if-exists=.env --import tsx apps/api/src/doctor.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
