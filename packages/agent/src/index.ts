@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { type ChatMessage, type ChatModel, type ToolCall, type FunctionSpec, modelFromEnv } from '@travel/ai'
 import type { AgentInput, AgentResult, Tool } from '@travel/domain'
 import { appendRound, context, internalTools, modelText, turnContext } from './context.js'
+import { describeSavedPoints } from './locations.js'
 import { EvidenceBook, forModel } from './evidence.js'
 import { ask, composePage, DraftError, readBlock, review } from './page.js'
 
@@ -160,11 +161,12 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
     }
     if (call.name === 'read_block') {
       const { blockId } = readBlock.parse(args)
-      const block = input.previous?.blocks.find(b => b.id === blockId)
+      const index = input.previous?.blocks.findIndex(b => b.id === blockId) ?? -1
+      const block = input.previous?.blocks[index]
       if (!block) throw new DraftError('未找到旧块，请核对 blockId')
       if (!seen.has(cacheKey)) progressed = true
       seen.add(cacheKey)
-      return forModel(block)
+      return forModel(describeSavedPoints(block, index))
     }
     if (call.name === 'publish_page' || call.name === 'ask_user') {
       throw new DraftError('查询后请单独发起一次 publish_page 或 ask_user，本次未发布')

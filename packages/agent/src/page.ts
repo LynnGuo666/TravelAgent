@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
+import { lookupPoint, retainedStops } from './locations.js'
 import type { EvidenceBook } from './evidence.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
@@ -10,6 +11,7 @@ const text = z.string().trim().min(1).max(4000)
 const title = text.max(300)
 const id = z.string().trim().min(1).max(180)
 const ref = z.string().regex(/^q\d+\.\d+(?:\.s\d+)?$/)
+const place = z.string().regex(/^(?:q\d+\.\d+(?:\.s\d+)?|p[1-9]\d{0,2}\.[1-9]\d{0,2})$/)
 const shared = { id, title }
 const option = z.strictObject({
   id, ref: ref.optional(), title: title.optional(), subtitle: text.optional(),
@@ -22,10 +24,10 @@ const option = z.strictObject({
 
 const block = z.discriminatedUnion('type', [
   z.strictObject({ ...shared, type: z.literal('text'), text }),
-  z.strictObject({ ...shared, type: z.literal('map'), pointRefs: z.array(ref).min(1).max(150) }),
+  z.strictObject({ ...shared, type: z.literal('map'), pointRefs: z.array(place).min(1).max(150) }),
   z.strictObject({ ...shared, type: z.literal('timeline'), date: z.iso.date().optional(),
     items: z.array(z.strictObject({
-      time: text.max(40).optional(), title, note: text.optional(), pointRef: ref.optional(),
+      time: text.max(40).optional(), title, note: text.nullish(), pointRef: place.nullish(),
       choiceId: id.describe('关联同页 transport 或 stay 的 choices 块 id。班次与酒店信息随所选方案变化。').optional(),
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
@@ -114,25 +116,31 @@ function resolveOption(
   }
 }
 
-function location(book: EvidenceBook, key: string): Point {
-  const point = book.get(key)?.option.point
+function location(book: EvidenceBook, key: string, prior: Page | null, map = false): Point {
+  const point = key.startsWith('p') ? lookupPoint(prior, key, map) : book.get(key)?.option.point
   if (!point) throw new DraftError('地点 ' + key + ' 没有有效坐标，请查地图或移除引用', 'missing_point')
   return point
 }
 
 function materialise(
-  input: z.infer<typeof block>, previous: Block | undefined, book: EvidenceBook, now: string,
+  input: z.infer<typeof block>, previous: Block | undefined, book: EvidenceBook, now: string, prior: Page | null,
 ): Block {
   switch (input.type) {
     case 'map':
-      return { type: 'map', id: input.id, title: input.title, points: input.pointRefs.map(key => location(book, key)) }
-    case 'timeline':
-      return { ...input, items: input.items.map(({ pointRef, ...item }) => {
+      return { type: 'map', id: input.id, title: input.title, points: input.pointRefs.map(key => location(book, key, prior, true)) }
+    case 'timeline': {
+      const saved = retainedStops(prior ? previous : undefined, input)
+      return { ...input, items: input.items.map(({ pointRef, note, ...item }) => {
         // A linked stop's title becomes the supplier name. Keep its purpose (e.g. bag drop)
         // separately so changing hotels never loses the reason for this visit.
         if (item.choiceId) return { ...item, activity: item.title }
-        return pointRef ? { ...item, point: location(book, pointRef) } : item
+        const old = saved.get(item.title)
+        const point = pointRef ? location(book, pointRef, prior) : pointRef === null ? undefined : old?.point
+        const sameLocation = pointRef === undefined || isDeepStrictEqual(point, old?.point)
+        const retained = sameLocation && old?.time === item.time ? old?.note : undefined
+        return { ...item, point, note: note === undefined ? retained : note ?? undefined }
       }) }
+    }
     case 'checklist': {
       unique(input.items.map(item => item.id), '清单项 id')
       const old = previous?.type === 'checklist' ? previous.items : []
@@ -274,7 +282,8 @@ export function composePage(args: unknown, previous: Page | null, book: Evidence
     if (stale.length) throw new DraftError('目的地或日期已变，请重新核实并替换或移除受影响的旧块 ' +
       stale.map(b => b.id).join('、'), 'stale_price')
   }
-  for (const next of blocks) state.set(next.id, materialise(next, state.get(next.id), book, now))
+  const prior = meta.destination && meta.destination !== previous?.destination ? null : previous
+  for (const next of blocks) state.set(next.id, materialise(next, state.get(next.id), book, now, prior))
   for (const { blockId, optionId } of selections) {
     const chosen = state.get(blockId)
     if (chosen?.type !== 'choices' || !chosen.options.some(o => o.id === optionId)) {
