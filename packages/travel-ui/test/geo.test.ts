@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { connectPoints, groupPins, pointForMap } from "../src/geo.js"
+import { connectPoints, groupPins, pointForMap, tileCoverage } from "../src/geo.js"
 
 describe("地图坐标", () => {
   it("保留经纬度顺序并过滤超出 Web Mercator 地图范围的点", () => {
@@ -64,5 +64,26 @@ describe("密集地点", () => {
         }
       }
     })
+  })
+})
+
+describe("底图覆盖状态", () => {
+  const viewport = { top: 0, bottom: 320, left: 0, right: 360 }
+  const a = { ...viewport, zoom: 11, right: 180, state: "loaded" } as const
+  const b = { ...viewport, zoom: 11, left: 180, state: "pending" } as const
+
+  it("首张成功仍等待其他瓦片，慢网超时显示降级，迟到的请求可恢复", () => {
+    expect(tileCoverage([a, b], viewport, 11)).toBe("waiting")
+    expect(tileCoverage([a, b], viewport, 11, true)).toBe("partial")
+    expect(tileCoverage([b], viewport, 11, true)).toBe("no-tiles")
+    expect(tileCoverage([a, { ...b, state: "loaded" }], viewport, 11)).toBe("ready")
+  })
+
+  it("区分部分失败与全部失败，缩放和平移后忽略旧区域错误", () => {
+    const failure = { ...b, state: "failed" } as const
+    expect(tileCoverage([a, failure], viewport, 11.25)).toBe("partial")
+    expect(tileCoverage([failure], viewport, 11)).toBe("no-tiles")
+    expect(tileCoverage([a, failure], { ...viewport, right: 180 }, 11)).toBe("ready")
+    expect(tileCoverage([failure, { ...a, zoom: 12 }], viewport, 11.75)).toBe("ready")
   })
 })

@@ -1,7 +1,7 @@
 import type { Point } from "@travel/domain"
 import { ChevronLeft, ChevronRight, LocateFixed, MapPin } from "lucide-react"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { connectPoints, groupPins, pointForMap } from "./geo.js"
+import { connectPoints, groupPins, pointForMap, tileCoverage, type Tile } from "./geo.js"
 
 export function LocationLink({ point, children }: { point: Point; children: ReactNode }) {
   const coords = pointForMap(point)
@@ -21,7 +21,7 @@ export function LocationLink({ point, children }: { point: Point; children: Reac
 }
 
 type RouteMapProps = { points: Point[]; label: string }
-type MapStatus = "waiting" | "ready" | "no-tiles" | "unavailable"
+type MapStatus = ReturnType<typeof tileCoverage> | "unavailable"
 
 function LeafletRoute({ points, label }: RouteMapProps) {
   const mapNode = useRef<HTMLDivElement>(null)
@@ -66,7 +66,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
       if (disposed) return
       const map = L.map(node, {
         zoomControl: false, attributionControl: false, scrollWheelZoom: false,
-        minZoom: 1, maxZoom: 19, zoomAnimation: false, zoomSnap: 0.25,
+        minZoom: 1, maxZoom: 19, zoomAnimation: false, fadeAnimation: false, zoomSnap: 0.25,
       })
       destroy = () => map.remove()
       L.control.attribution({ prefix: false }).addTo(map)
@@ -83,11 +83,36 @@ function LeafletRoute({ points, label }: RouteMapProps) {
         referrerPolicy: "origin",
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
       })
-      tiles.on("tileload", () => { if (!disposed) setStatus("ready") })
-      tiles.on("tileerror", () => {
-        if (!disposed) setStatus(current => current === "ready" ? current : "no-tiles")
+      const batch = new Map<HTMLImageElement, Tile>()
+      const finish = (expired = false) => {
+        if (disposed || !node.clientWidth || !node.clientHeight) return
+        const state = tileCoverage(Array.from(batch, ([image, tile]) => {
+          const { left, right, top, bottom } = image.getBoundingClientRect()
+          return { left, right, top, bottom, ...tile }
+        }), node.getBoundingClientRect(), map.getZoom(), expired)
+        if (state !== "waiting") clearTimeout(slowTiles)
+        setStatus(state)
+      }
+      const loading = () => {
+        if (disposed) return
+        clearTimeout(slowTiles)
+        setStatus("waiting")
+        slowTiles = setTimeout(() => finish(true), 8000)
+      }
+      // A tileload event covers a single image. The batch load event follows
+      // every success and error, including when only part of the base map loads.
+      tiles.on({
+        loading,
+        tileloadstart: ({ tile, coords }) => batch.set(tile, { zoom: coords.z, state: "pending" }),
+        tileload: ({ tile, coords }) => batch.set(tile, { zoom: coords.z, state: "loaded" }),
+        tileerror: ({ tile, coords }) => batch.set(tile, { zoom: coords.z, state: "failed" }),
+        tileabort: ({ tile }) => batch.delete(tile),
+        tileunload: ({ tile }) => batch.delete(tile),
+        load: () => finish(),
       })
       tiles.addTo(map)
+      // Panning across cached tiles need not trigger a new request.
+      map.on("moveend", () => tiles.isLoading() ? loading() : finish())
       if (route.path.length > 1) {
         L.polyline(route.path, {
           color: "#123e33", weight: 3, opacity: 0.84, dashArray: "5 7", interactive: false,
@@ -193,9 +218,11 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           <LocateFixed size={15} aria-hidden />全览
         </button>
         {status === "waiting" && <span role="status" className="tj-map-pending">正在载入底图…</span>}
-        {(status === "no-tiles" || status === "unavailable") && (
+        {status !== "waiting" && status !== "ready" && (
           <div className="tj-map-status" role="status">
-            {status === "unavailable" ? "地图暂时不可用，可在下方查看各站。" : "底图未加载，仅显示地点连线。"}
+            {status === "unavailable" && "地图暂时不可用，可在下方查看各站。"}
+            {status === "no-tiles" && "底图未加载，仅显示地点连线。"}
+            {status === "partial" && "部分底图未加载，可继续查看各站。"}
           </div>
         )}
       </div>

@@ -57,3 +57,17 @@ export function groupPins(screen: ScreenPoint[], active: number | null): PinGrou
   })
   return groups.sort((a, b) => a.anchor - b.anchor)
 }
+
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">
+export type Tile = { zoom: number; state: "pending" | "loaded" | "failed" }
+
+/** Leaflet may retain tiles from an older zoom or outside the current screen. */
+export function tileCoverage(tiles: (Tile & Box)[], viewport: Box, zoom: number, expired = false) {
+  const visible = tiles.filter(tile => tile.zoom === Math.round(zoom) &&
+    tile.left < viewport.right && tile.right > viewport.left &&
+    tile.top < viewport.bottom && tile.bottom > viewport.top)
+  if (!expired && visible.some(tile => tile.state === "pending")) return "waiting"
+  const loaded = visible.filter(tile => tile.state === "loaded").length
+  if (!loaded) return "no-tiles"
+  return loaded === visible.length ? "ready" : "partial"
+}
