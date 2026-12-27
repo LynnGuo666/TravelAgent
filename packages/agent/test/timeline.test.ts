@@ -45,6 +45,23 @@ function initial() {
   return change({ title: '杭州慢游', blocks: [day, train, stay] })
 }
 
+it('单程加住一晚时，次日清晨不能排在前一日晚间之后的同一日期内', () => {
+  const startDate = '2027-01-05'
+  const trip = { title: '西湖住一晚', startDate, endDate: '2027-01-06' }
+  const first = { type: 'timeline', id: 'a', title: '湖滨', date: startDate }
+  const evening = { title: '湖畔晚餐', time: '18:30–20:00' }
+  const morning = { title: '早起散步', time: '8:30' }
+  const mixed = { ...first, items: [evening, morning] }
+  expect(() => change({ ...trip, blocks: [mixed] })).toThrow(/按日期拆分/)
+  const next = change({ ...trip, blocks: [
+    { ...first, items: [evening] },
+    { ...first, id: 'b', date: trip.endDate, items: [morning] },
+  ] })
+  expect(next.blocks).toMatchObject([{ date: startDate }, { date: trip.endDate }])
+  const old = { ...trip, blocks: [mixed] } as Page
+  expect(change({ title: '旧行程' }, old).blocks).toEqual(old.blocks)
+})
+
 function state(previous: Page) {
   const messages = context({
     previous, message: '改掉行程冲突', preferences: {}, tools: [], now, history: [],

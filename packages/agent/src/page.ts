@@ -26,7 +26,8 @@ const option = z.strictObject({
 const block = z.discriminatedUnion('type', [
   z.strictObject({ ...shared, type: z.literal('text'), text }),
   z.strictObject({ ...shared, type: z.literal('map'), pointRefs: z.array(place).min(1).max(150) }),
-  z.strictObject({ ...shared, type: z.literal('timeline'), date: z.iso.date().optional(),
+  z.strictObject({ ...shared, type: z.literal('timeline'),
+    date: z.iso.date().describe('当天的当地日期。多日行程按日期拆分 timeline，每天按时间先后排列。').optional(),
     items: z.array(z.strictObject({
       time: text.max(40).optional(), title,
       note: text.describe('只补充实用信息，如换乘缓冲、预约限制或备用路线。').nullish(),
@@ -240,7 +241,27 @@ function checkFareSummary(page: Page, reply: string, summary?: string) {
   }
 }
 
-function checkDates(page: Page) {
+// Check newly written activities only. Changes to a selected service can create
+// conflicts in an existing day, which the interactive timeline shows separately.
+function checkDayOrder(day: Extract<Block, { type: 'timeline' }>) {
+  let last = ''
+  for (const stop of day.items) {
+    if (stop.choiceId && !stop.activity) {
+      // A journey can cross midnight or time zones.
+      last = ''
+      continue
+    }
+    const start = stop.time?.match(/^([01]?\d|2[0-3]):[0-5]\d(?=$|\s|[-—–~～至])/u)?.[0].padStart(5, '0')
+    if (!start) continue
+    if (start < last) {
+      throw new DraftError(day.id + ' 的 ' + day.date + ' 日程中，' + last + ' 后又排了 ' + start +
+        '。请按时间先后排列，跨日活动按日期拆分 timeline，保留已有选择和地点。', 'day_order')
+    }
+    last = start
+  }
+}
+
+function checkDates(page: Page, edited: Set<string>) {
   const outside = (value?: string) => value && ((page.startDate && value < page.startDate) ||
     (page.endDate && value > page.endDate))
   const occupied = new Map<string, string>()
@@ -252,7 +273,10 @@ function checkDates(page: Page) {
     occupied.set(key, blockId)
   }
   for (const b of page.blocks) {
-    if (b.type === 'timeline' && outside(b.date)) throw new DraftError(b.id + ' 的日期超出了行程范围')
+    if (b.type === 'timeline') {
+      if (outside(b.date)) throw new DraftError(b.id + ' 的日期超出了行程范围')
+      if (edited.has(b.id) && b.date && page.endDate && b.date < page.endDate) checkDayOrder(b)
+    }
     if (b.type !== 'choices') continue
     for (const o of b.options) {
       const q = o.quote
@@ -348,7 +372,7 @@ export function composePage(args: unknown, previous: Page | null, book: Evidence
   if (previous) checkRetainedLinks(previous, page, new Set([
     ...blocks.map(b => b.id), ...selections.map(s => s.blockId),
   ]))
-  checkDates(page)
+  checkDates(page, new Set(blocks.map(b => b.id)))
   if (previous && isDeepStrictEqual(JSON.parse(JSON.stringify(page)), JSON.parse(JSON.stringify(previous)))) {
     throw new DraftError('没有实际变更，请落实用户要求或追问所需信息', 'no_change')
   }
