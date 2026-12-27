@@ -34,7 +34,10 @@ jobs:
         run: |
           npm install --global --ignore-scripts --no-audit --no-fund "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
-          pnpm check
+          # Keep the same checks without spawning pnpm through Turbo on Linux.
+          pnpm -r --if-present run typecheck
+          pnpm -r --if-present run test
+          pnpm -r --if-present run build
       - name: 确定镜像名
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
