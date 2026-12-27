@@ -109,6 +109,7 @@ try {
   await choose('mapProvider', '自动选择');
   await submit();
   await text('示例站点');
+  await page.getByRole('link', { name: '© OpenStreetMap contributors' }).waitFor();
   assert.equal(mapInputs[0].coordinateSystem, 'WGS-84');
   await choose('mapAction', '路线');
   await choose('mapMode', '公交');

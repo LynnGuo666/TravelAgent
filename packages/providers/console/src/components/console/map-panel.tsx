@@ -397,6 +397,10 @@ export function MapPanel() {
           </div>}
           {json?.fallbackError && <p className="break-words text-xs text-muted-foreground">回退原因 · {json.fallbackError}</p>}
           {json?.coordinateNote && <p className="text-xs text-muted-foreground">{json.coordinateNote}</p>}
+          {typeof json?.provider === 'string' && json.provider.startsWith('OpenStreetMap') && (
+            <a className="text-xs text-muted-foreground underline" href="https://www.openstreetmap.org/copyright"
+              target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+          )}
           {json?.estimateNote && <div className="text-xs">{json.estimateNote}</div>}
           {json?.places?.length ? <PlacesTable places={json.places} /> : null}
 
