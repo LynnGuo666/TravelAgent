@@ -86,6 +86,7 @@
   text-decoration-thickness: 1px;
   min-height: 27px;
 }
+.tj-location .tj-approx { color: var(--tj-muted); font-size: 12px; white-space: nowrap; }
 .tj-location:hover, .tj-option-links a:hover, .tj-related:hover { text-decoration-color: currentColor; }
 
 /* Time axis */

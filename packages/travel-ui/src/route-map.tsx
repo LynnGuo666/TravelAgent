@@ -1,24 +1,8 @@
 import type { Point } from "@travel/domain"
 import { ChevronLeft, ChevronRight, LocateFixed, MapPin } from "lucide-react"
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { connectPoints, groupPins, pointForMap, tileCoverage, type Tile } from "./geo.js"
-
-export function LocationLink({ point, children }: { point: Point; children: ReactNode }) {
-  const coords = pointForMap(point)
-  if (!coords) return null
-  const [lat, lng] = coords
-  return (
-    <a
-      className="tj-location"
-      href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`在 OpenStreetMap 查看${point.name}（新标签页）`}
-    >
-      {children}
-    </a>
-  )
-}
+import { LocationLink } from "./location.js"
 
 type RouteMapProps = { points: Point[]; label: string }
 type MapStatus = ReturnType<typeof tileCoverage> | "unavailable"

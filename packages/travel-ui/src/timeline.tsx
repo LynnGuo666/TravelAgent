@@ -1,6 +1,6 @@
 import { resolveTimeline, type Page } from "@travel/domain"
-import { ArrowRight, Link2, MapPin, TriangleAlert } from "lucide-react"
-import { LocationLink } from "./route-map.js"
+import { ArrowRight, Link2, TriangleAlert } from "lucide-react"
+import { LocationLink } from "./location.js"
 
 type Target = { anchor: string; label: string }
 export type Conflict = { anchor: string; text: string }
@@ -65,9 +65,7 @@ export function Timeline({ stops }: { stops: Stop[] }) {
             {item.note && <p className="tj-note">{item.note}</p>}
             {(item.point || item.target) && (
               <div className="tj-stop-links">
-                {item.point && (
-                  <LocationLink point={item.point}><MapPin size={13} aria-hidden />{item.point.name}</LocationLink>
-                )}
+                {item.point && <LocationLink point={item.point} />}
                 {item.target && (
                   <a className="tj-related" href={"#" + item.target.anchor}>
                     <Link2 size={14} aria-hidden />随所选{item.target.label}更新

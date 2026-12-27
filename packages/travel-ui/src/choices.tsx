@@ -1,9 +1,9 @@
 import type { Block, Option, Quote } from "@travel/domain"
-import { ArrowRight, Check, ChevronDown, ExternalLink, MapPin } from "lucide-react"
+import { ArrowRight, Check, ChevronDown, ExternalLink } from "lucide-react"
 import { useId, useState } from "react"
 import { departure, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
 import type { Actions } from "./page.js"
-import { LocationLink } from "./route-map.js"
+import { LocationLink } from "./location.js"
 import { ChoiceConflicts, type Conflict } from "./timeline.js"
 
 type ChoiceBlock = Extract<Block, { type: "choices" }>
@@ -94,7 +94,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
       </label>
       {(option.point || href) && (
         <div className="tj-option-links">
-          {option.point && <LocationLink point={option.point}><MapPin size={13} aria-hidden />{option.point.name}</LocationLink>}
+          {option.point && <LocationLink point={option.point} />}
           {href && <a href={href} target="_blank" rel="noopener noreferrer">
             查看来源 <ExternalLink size={12} aria-hidden />
           </a>}
