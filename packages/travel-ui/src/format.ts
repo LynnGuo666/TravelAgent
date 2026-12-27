@@ -1,13 +1,13 @@
 import type { Quote } from "@travel/domain"
 
+const integerPrice = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 })
+const fractionalPrice = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+
 export function money(amount: number, currency: string) {
   // ¥ alone is ambiguous for JPY. Keep the unit explicit for all foreign currencies.
   const unit = currency === "CNY" ? "¥" : currency + " "
-  const places = Number.isInteger(amount) ? 0 : 2
-  const figure = new Intl.NumberFormat("zh-CN", {
-    minimumFractionDigits: places, maximumFractionDigits: 6,
-  }).format(amount)
-  return unit + figure
+  const formatter = Number.isInteger(amount) ? integerPrice : fractionalPrice
+  return unit + formatter.format(amount)
 }
 
 export const basisText: Record<Quote["basis"], string> = {

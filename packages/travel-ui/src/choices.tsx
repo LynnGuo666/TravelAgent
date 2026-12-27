@@ -1,7 +1,7 @@
 import { Button, Card, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from "@heroui/react"
 import type { Block, Option, Quote } from "@travel/domain"
 import { ArrowDownWideNarrow, ArrowRight, Check, ChevronDown, ExternalLink, MapPin, Plane, TrainFront } from "lucide-react"
-import { useId, useState } from "react"
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { departure, hasDayLabel, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
 import { FlightSegments, transferLabel } from "./flight-segments.js"
 import type { Actions } from "./page.js"
@@ -96,17 +96,17 @@ function QuoteSource({ quote }: { quote: Quote }) {
   )
 }
 
-function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actions & {
-  option: Option; block: ChoiceBlock; name: string; conflicts?: Conflict[]
+const ChoiceRow = memo(function ChoiceRow({ kind, title, option, selected, name, onSelect, disabled, conflicts }: {
+  kind: ChoiceBlock["kind"]; title: string; option: Option; selected: boolean; name: string
+  onSelect: (optionId: string) => void; disabled: boolean; conflicts?: Conflict[]
 }) {
-  const selected = option.id === block.selectedId
   const noticeId = useId()
   const href = safeUrl(option.url)
   const { quote, point } = option
   const route = journey(option)
-  const hasPrice = block.kind !== "plan" && block.kind !== "other" || !!quote
-  const stay = block.kind === "stay"
-  const transport = block.kind === "transport"
+  const hasPrice = kind !== "plan" && kind !== "other" || !!quote
+  const stay = kind === "stay"
+  const transport = kind === "transport"
   const mode = transport && option.transportMode
   const segments = mode === "flight" && option.flightSegments && option.flightSegments.length > 1
     ? option.flightSegments : undefined
@@ -118,7 +118,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   // disclosure is separate so checking a fare never changes the chosen option.
   const foldNote = complete || (quote?.status === "starting" && !!quote.date && !!quote.visitDate)
   const details = foldNote || !!option.description || !!href || !!segments
-  const dayInHeading = !!(route.day && details && hasDayLabel(block.title, route.day))
+  const dayInHeading = !!(route.day && details && hasDayLabel(title, route.day))
   const subtitle = option.subtitle !== option.title ? option.subtitle : undefined
   const duration = transport && option.durationMinutes ? durationLabel(option.durationMinutes) : undefined
   const tags = option.tags?.filter(tag => {
@@ -132,9 +132,9 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   return (
     <Card shadow="none" radius="lg" className="tj-option" data-selected={selected}>
       <label className="tj-option-pick">
-        <input type="radio" name={name} value={option.id} checked={selected} disabled={!onAction || disabled}
+        <input type="radio" name={name} value={option.id} checked={selected} disabled={disabled}
           aria-describedby={describedBy || undefined}
-          onChange={() => onAction?.({ type: "select", blockId: block.id, optionId: option.id })} />
+          onChange={() => onSelect(option.id)} />
         <span className="tj-radio" aria-hidden><Check size={13} strokeWidth={3} /></span>
         <span className="tj-option-body">
           <span className="tj-offer-name">
@@ -199,10 +199,10 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
           )}
         </div>
       )}
-      {block.kind === "transport" && <ChoiceConflicts id={noticeId} conflicts={selected ? conflicts : undefined} />}
+      {transport && <ChoiceConflicts id={noticeId} conflicts={conflicts} />}
     </Card>
   )
-}
+})
 
 const PREVIEW_LENGTH = 4
 
@@ -242,7 +242,14 @@ export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Ac
   const [expanded, setExpanded] = useState(false)
   const [order, setOrder] = useState<TransportOrder>("recommended")
   const name = useId()
-  const view = block.kind === "transport" && block.options.length > 1 ? orderTransport(block.options, order) : undefined
+  const view = useMemo(() => block.kind === "transport" && block.options.length > 1
+    ? orderTransport(block.options, order) : undefined, [block.kind, block.options, order])
+  // A workspace re-render can replace the save callback without changing any fares.
+  const save = useRef(onAction)
+  useLayoutEffect(() => { save.current = onAction }, [onAction])
+  const onSelect = useCallback((optionId: string) => {
+    save.current?.({ type: "select", blockId: block.id, optionId })
+  }, [block.id])
   const options = view?.options ?? block.options
   const preview = block.kind === "transport" ? null : new Set(options.slice(0, PREVIEW_LENGTH).map(option => option.id))
   // Keep the current selection visible even if it isn't one of the first options.
@@ -251,10 +258,13 @@ export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Ac
   return (
     <>
       {view && view.available.length > 1 && <OrderMenu block={block} view={view} onOrder={setOrder} />}
-      <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}>
+      <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}
+        data-long-list={block.kind === "transport" && options.length > 40 ? true : undefined}>
         {options.map(option =>
           (!preview || expanded || preview.has(option.id)) &&
-          <ChoiceRow key={option.id} {...{ block, option, name, onAction, disabled, conflicts }} />
+          <ChoiceRow key={option.id} kind={block.kind} title={block.title} option={option} name={name}
+            selected={option.id === block.selectedId} onSelect={onSelect} disabled={!onAction || !!disabled}
+            conflicts={option.id === block.selectedId ? conflicts : undefined} />
         )}
       </div>
       {hidden > 0 && (

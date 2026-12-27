@@ -32,11 +32,35 @@ it("全部匹配的交通选项直接可见，数量不依赖排序入口，其�
   expect(html.match(/type="radio"/g)).toHaveLength(18)
   expect(html).toContain("共 18 项")
   expect(html).toContain("CA1017")
+  expect(html).not.toContain("data-long-list")
   expect(html).not.toMatch(/再看|去程排序/)
   const stays = preview(options, { kind: "stay", selectedId: "f17" })
   expect(stays.match(/type="radio"/g)).toHaveLength(5)
   expect(stays).toContain("再看 13 个方案")
   expect(stays).not.toContain("共 18 项")
+})
+
+it("360 班各三个席别都能直接使用，排序后保留末项选中与完整票价", () => {
+  const rows: Option[] = Array.from({ length: 1080 }, (_, i) => ({
+    ...train, id: "rail-" + i, title: "G" + (1000 + Math.floor(i / 3)),
+    subtitle: ["二等座", "一等座", "商务座"][i % 3], recommended: i === 900,
+    departureAt: "2027-01-08T10:00", arrivalAt: "2027-01-08T14:00",
+    quote: {
+      date: "2027-01-08", basis: "person", source: "12306", observedAt: "2027-01-01T04:00:00Z",
+      status: "quoted", amount: i + 0.5, currency: "CNY",
+    },
+  }))
+  const html = preview(rows, { selectedId: "rail-1079" })
+  expect(html).toContain("共 1080 项")
+  expect(html).toContain('data-long-list="true"')
+  expect(html).not.toContain("再看")
+  const radios = html.match(/<input type="radio"[^>]*>/g) ?? []
+  expect(radios).toHaveLength(rows.length)
+  expect(radios[0]).toContain('value="rail-900"')
+  expect(radios.filter(input => input.includes("checked"))).toEqual([radios.at(-1)])
+  expect(radios.at(-1)).toContain('value="rail-1079"')
+  expect(html).toContain("¥1,079.50")
+  expect(html).toContain("商务座")
 })
 
 it("多出发地用城市补全机场简称，避免重复城市、拼接外文机场或改写车站", () => {

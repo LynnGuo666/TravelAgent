@@ -28,6 +28,17 @@
 /* The card itself is not a button. A radio changes the choice and the
    neighbouring disclosure and map links work in read-only previews too. */
 .tj-options { display: grid; gap: 10px; }
+/* Skip offscreen layout without removing any fares from native radio navigation,
+   find-in-page or print. Remember actual heights once a card has been shown. */
+@media screen {
+  .tj-options[data-long-list] > .tj-option {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 166px;
+  }
+  @container blocks (min-width: 600px) {
+    .tj-options[data-long-list] > .tj-option { contain-intrinsic-block-size: auto 108px; }
+  }
+}
 .tj-option {
   --gutter: clamp(12px, 2.8cqi, 18px);
   --indent: calc(var(--gutter) + 28px);
