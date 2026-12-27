@@ -22,6 +22,7 @@ import { EditDetail, Preferences, type Details, type Setting } from './Preferenc
 import { Brand, Dialog, Notice, Spinner } from './primitives'
 import { formatTime, readSetting, saveSetting, shortDate } from './utils'
 import { Logout } from './Session'
+import { Appearance } from './Appearance'
 import './home.css'
 
 const suggestions = [
@@ -183,15 +184,17 @@ export function Home({ config }: { config: Config }) {
       <header className="home-nav">
         <Brand />
         <nav aria-label="个人中心">
+          <Appearance />
           <Button
             variant="light"
             color="primary"
             className="button"
+            aria-label="旅行偏好"
             type="button"
             onPress={() => setPanel('preferences')}
           >
             <SlidersHorizontal size={17} />
-            旅行偏好
+            <span>旅行偏好</span>
           </Button>
           <Button
             variant="bordered"

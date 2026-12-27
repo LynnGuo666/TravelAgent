@@ -20,6 +20,7 @@ import { TravelPage } from '@travel/travel-ui'
 import '@travel/travel-ui/styles.css'
 import { errorMessage, newKey, type Config } from './client'
 import { Conversation } from './Conversation'
+import { Appearance } from './Appearance'
 import { Brand, Dialog, Notice, Spinner, Unavailable } from './primitives'
 import { TripHeading, Waiting } from './TripHeading'
 import { TripNavigation } from './TripNavigation'
@@ -197,6 +198,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
           </Button>
         </div>
         <nav aria-label="行程工具">
+          <Appearance />
           <a className="button" href="/" aria-label="新建行程">
             <Plus size={18} />
             <span>新建行程</span>
