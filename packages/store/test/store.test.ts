@@ -34,10 +34,10 @@ if (process.env.TRAVEL_TEST_POSTGRES) urls.push(process.env.TRAVEL_TEST_POSTGRES
 for (const url of urls)
   describe(url === 'sqlite' ? 'SQLite' : 'PostgreSQL', () => {
     const user = { owner: randomUUID() }
-    let db: Store, peer: Store, dir: string
+    let db: Store, peer: Store, dir: string, data: string
     beforeEach(async () => {
       dir = await mkdtemp(join(tmpdir(), 'travel-store-'))
-      const data = url === 'sqlite' ? join(dir, 'db.sqlite') : url
+      data = url === 'sqlite' ? join(dir, 'db.sqlite') : url
       db = await Store.open(data, base)
       peer = await Store.open(data, base)
     })
@@ -137,6 +137,68 @@ for (const url of urls)
       await expect(db.jobs.finish(edit, { page: { ...page, blocks: [] }, reply: '错误' })).rejects.toThrow()
       await db.jobs.fail(edit, '保留原版')
       expect((await db.trip(user, id)).revision).toBe(5)
+    })
+
+    it('启用时随终态写入通知，投递租约不可重用且不会发往新地址', async () => {
+      const destination = base + '/notify/' + randomUUID()
+      const producer = await Store.open(data, base, destination)
+      const consumer = await Store.open(data, base, destination)
+      const other = await Store.open(data, base, destination + '/changed')
+      try {
+        const { id, tripId } = await producer.jobs.submit(user, { message: '不能转发的内容' })
+        const job = (await producer.jobs.claim(30000))!
+        expect(await producer.outbox.claim()).toBeNull()
+        await producer.jobs.finish(job, { page: null, reply: '哪个城市？' })
+        await producer.close()
+        const now = Date.now()
+        expect(await other.outbox.claim()).toBeNull()
+        expect(await db.outbox.claim()).toBeNull()
+        const [delivery, second] = (
+          await Promise.all([consumer.outbox.claim(now), consumer.outbox.claim(now)])
+        ).filter((x) => x != null)
+        expect(second).toBeUndefined()
+        expect(delivery.notice).toEqual({
+          id,
+          taskId: id,
+          tripId,
+          status: 'needs_input',
+          updatedAt: expect.any(String),
+        })
+        const recovered = (await consumer.outbox.claim(now + 60001))!
+        expect(recovered.notice).toEqual(delivery.notice)
+        expect(await consumer.outbox.settle(delivery.receipt, true)).toBe(false)
+        expect(await consumer.outbox.settle(recovered.receipt, false, now + 61000)).toBe(true)
+        expect(await consumer.outbox.claim(now + 68000)).toBeNull()
+        const retry = (await consumer.outbox.claim(now + 71000))!
+        expect(retry.receipt.attempt).toBe(3)
+        expect(await consumer.outbox.settle(retry.receipt, true)).toBe(true)
+        expect(await consumer.outbox.claim(now + 200000)).toBeNull()
+      } finally {
+        await consumer.close()
+        await other.close()
+      }
+    })
+    it('重复取消只通知一次，最多投递八次，关闭回调期间的任务不会补发', async () => {
+      const s = await Store.open(data, base, base + '/retry/' + randomUUID())
+      try {
+        const skipped = await db.jobs.submit(user, { message: '不投递' })
+        await db.jobs.cancel(user, skipped.id)
+        const task = await s.jobs.submit(user, { message: '取消' })
+        await s.jobs.cancel(user, task.id)
+        await s.jobs.cancel(user, task.id)
+        let now = Date.now()
+        for (let i = 1; i <= 8; i++) {
+          const delivery = (await s.outbox.claim(now))!
+          expect(delivery.notice.status).toBe('cancelled')
+          expect(delivery.notice.id).toBe(task.id)
+          expect(delivery.receipt.attempt).toBe(i)
+          await s.outbox.settle(delivery.receipt, false, now)
+          now += 600_000
+        }
+        expect(await s.outbox.claim(now)).toBeNull()
+      } finally {
+        await s.close()
+      }
     })
 
     it('旧链接可读写，重跑导入保留后续修改', async () => {

@@ -1,5 +1,6 @@
 import { randomUUID, randomBytes } from 'node:crypto'
 import type { AgentResult, AgentInput, Task, TaskEvent } from '@travel/domain'
+import type { Outbox } from './outbox.js'
 import type { Database, Tx } from './database.js'
 import {
   type Actor,
@@ -59,7 +60,14 @@ export class Jobs {
   constructor(
     private db: Database,
     private base: string,
+    private outbox: Outbox,
   ) {}
+
+  private async emit(tx: Tx, id: string) {
+    const row = await emit(tx, id)
+    await this.outbox.enqueue(tx, row)
+    return row
+  }
 
   async submit(actor: Actor, input: Submission): Promise<Task> {
     const { existing, idempotencyKey, ...body } = input
@@ -102,7 +110,7 @@ export class Jobs {
       )
       await tx.query('UPDATE trips SET latest_task=?,updated_at=? WHERE id=?', [id, now, trip.id])
       await appendMessage(tx, trip.id, { role: 'user', content: input.message, createdAt: now })
-      return publicTask(await emit(tx, id), urlFor(this.base, trip))
+      return publicTask(await this.emit(tx, id), urlFor(this.base, trip))
     })
   }
 
@@ -135,7 +143,7 @@ export class Jobs {
         "UPDATE tasks SET status='cancelled',progress='任务已取消',lease=NULL,expires_at=NULL WHERE id=?",
         [id],
       )
-      return publicTask(await emit(tx, id), url)
+      return publicTask(await this.emit(tx, id), url)
     })
   }
 
@@ -154,7 +162,7 @@ export class Jobs {
           "UPDATE tasks SET status='failed',progress='运行中断',error='任务多次中断，请重新提交。',lease=NULL,expires_at=NULL WHERE id=?",
           [task.id],
         )
-        await emit(tx, task.id)
+        await this.emit(tx, task.id)
         return null
       }
       const trip = await tripRow(tx, task.trip_id)
@@ -163,7 +171,7 @@ export class Jobs {
         `UPDATE tasks SET status='running',attempts=attempts+1,progress=?,lease=?,expires_at=? WHERE id=?`,
         [task.attempts ? '正在恢复中断的任务' : '正在理解你的需求', lease, Date.now() + leaseMs, task.id],
       )
-      await emit(tx, task.id)
+      await this.emit(tx, task.id)
       return {
         id: task.id,
         tripId: task.trip_id,
@@ -190,7 +198,7 @@ export class Jobs {
       const task = await taskRow(tx, job.id, true)
       if (task.status !== 'running' || job.lease !== task.lease) return false
       await action(tx, task)
-      await emit(tx, job.id)
+      await this.emit(tx, job.id)
       return true
     })
   }

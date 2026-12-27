@@ -117,6 +117,11 @@ const tables = [
     task_id TEXT NOT NULL REFERENCES tasks(id), seq INTEGER NOT NULL, snapshot TEXT NOT NULL,
     PRIMARY KEY(task_id,seq)
   )`,
+  `CREATE TABLE IF NOT EXISTS webhook_jobs (
+    task_id TEXT PRIMARY KEY REFERENCES tasks(id), target TEXT NOT NULL, next_at BIGINT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, lease TEXT
+  )`,
+  'CREATE INDEX IF NOT EXISTS webhook_due ON webhook_jobs(target,next_at)',
   'CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, data TEXT NOT NULL)',
 ]
 export async function migrate(db: Database) {
