@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
 import { cityName, type EvidenceBook } from './evidence.js'
+import { flightTimeCorrections } from './flight-times.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
 const text = z.string().trim().min(1).max(4000)
@@ -228,6 +229,25 @@ function oppositeLegs(a?: Option, b?: Option) {
     a.transportLeg.destinationCity === b.transportLeg.originCity
 }
 
+// Check only newly authored prose. A later edit must not be blocked by a
+// previously saved explanation or by provider text in a materialised option.
+function checkFlightTimes(draft: z.infer<typeof publish>, book: EvidenceBook, previous: Page | null) {
+  const fields = [draft.reply, draft.title, draft.subtitle, draft.summary, ...(draft.warnings ?? [])]
+  for (const block of draft.blocks ?? []) {
+    fields.push(block.title)
+    if (block.type === 'text') fields.push(block.text)
+    if (block.type === 'budget') fields.push(block.note)
+    if (block.type === 'choices') fields.push(...block.options.flatMap(item =>
+      item.ref ? [item.description] : [item.title, item.subtitle, item.description, item.estimate?.note]))
+    if (block.type === 'timeline') fields.push(...block.items.flatMap(item => [item.title, item.note ?? undefined]))
+    if (block.type === 'checklist') fields.push(...block.items.map(item => item.text))
+  }
+  const errors = flightTimeCorrections(fields.join('\n'), book, previous)
+  if (errors.length) {
+    throw new DraftError('起飞和到达时刻写反了。请核对中转时间，改正或省略时刻。' + errors.slice(0, 6).join('。'), 'flight_time')
+  }
+}
+
 // Cards are sortable. A position-specific claim like “前两班的价格已核实”
 // is misleading when every displayed fare is verified, even before sorting.
 function checkFareSummary(page: Page, reply: string, summary?: string) {
@@ -337,7 +357,8 @@ function checkRetainedLinks(previous: Page, page: Page, changed: Set<string>) {
 
 /** Patch an isolated copy. Missing fields and untouched blocks always retain the previous value. */
 export function composePage(args: unknown, previous: Page | null, book: EvidenceBook, now: string): AgentResult {
-  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = publish.parse(withoutDerivedFields(args))
+  const draft = publish.parse(withoutDerivedFields(args))
+  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = draft
   if (!previous && (!meta.title || !blocks.length)) throw new DraftError('初次生成需要 title 和非空 blocks')
   unique(blocks.map(b => b.id), '块 id')
   unique(removeBlockIds, '要移除的块 id')
@@ -377,5 +398,6 @@ export function composePage(args: unknown, previous: Page | null, book: Evidence
     throw new DraftError('没有实际变更，请落实用户要求或追问所需信息', 'no_change')
   }
   checkFareSummary(page, reply, meta.summary)
+  checkFlightTimes(draft, book, previous)
   return { reply, page }
 }

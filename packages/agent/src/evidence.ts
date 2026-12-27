@@ -282,6 +282,12 @@ export class EvidenceBook {
     return this.indexed.get(ref)
   }
 
+  *flights() {
+    for (const { option } of this.indexed.values()) {
+      if (option.transportMode === 'flight') yield option
+    }
+  }
+
   collect(tool: string, args: Row, output: unknown) {
     if (!isRow(output) || !Object.hasOwn(fields, tool)) return forModel(output)
     if (output.ok === false) return { ok: false, reason: '查询失败，不能据此判断余票或库存。' }
