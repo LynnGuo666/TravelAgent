@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
 async function choose(page: Page, name: '浅色' | '深色' | '跟随系统') {
+  // The theme menu closes on blur. Only interact with the foreground tab.
+  await page.bringToFront()
   const button = page.getByRole('button', { name: /切换外观/ })
   await button.click()
   const menu = page.getByRole('menu', { name: '外观' })
