@@ -127,8 +127,12 @@ function materialise(
     case 'map':
       return { type: 'map', id: input.id, title: input.title, points: input.pointRefs.map(key => location(book, key)) }
     case 'timeline':
-      return { ...input, items: input.items.map(({ pointRef, ...item }) =>
-        pointRef && !item.choiceId ? { ...item, point: location(book, pointRef) } : item) }
+      return { ...input, items: input.items.map(({ pointRef, ...item }) => {
+        // A linked stop's title becomes the supplier name. Keep its purpose (e.g. bag drop)
+        // separately so changing hotels never loses the reason for this visit.
+        if (item.choiceId) return { ...item, activity: item.title }
+        return pointRef ? { ...item, point: location(book, pointRef) } : item
+      }) }
     case 'checklist': {
       unique(input.items.map(item => item.id), '清单项 id')
       const old = previous?.type === 'checklist' ? previous.items : []

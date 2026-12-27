@@ -72,7 +72,14 @@ function resolveStop(page: Page, day: Day, item: Stop, groups: Choices[]): Stop 
   const o = selected(group)
   if (!o) return plain
   if (group.kind === 'stay')
-    return { choiceId: group.id, time: item.time, title: o.title, note: o.subtitle, point: o.point }
+    return {
+      choiceId: group.id,
+      activity: item.activity,
+      time: item.time,
+      title: o.title,
+      note: o.subtitle,
+      point: o.point,
+    }
   if (group.kind !== 'transport') return plain
   const route = [o.origin, o.destination].filter(Boolean).join(' → ')
   return {

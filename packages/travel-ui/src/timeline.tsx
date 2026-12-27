@@ -61,7 +61,7 @@ export function Timeline({ stops }: { stops: Stop[] }) {
           <span className="tj-time">{item.time}</span>
           <span className="tj-dot" aria-hidden />
           <div>
-            <h3>{item.title}</h3>
+            <h3>{item.activity && item.activity !== item.title && `${item.activity} · `}{item.title}</h3>
             {item.note && <p className="tj-note">{item.note}</p>}
             {(item.point || item.target) && (
               <div className="tj-stop-links">

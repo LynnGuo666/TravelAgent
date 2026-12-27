@@ -62,7 +62,7 @@ it('允许提前引用交通和住宿组，改选后重算时刻、酒店地点�
     { blockId: 'back', optionId: 'early' }, { blockId: 'stay', optionId: 'west' },
   ] }, original)
   expect(changed.blocks[0]).toMatchObject({ items: [
-    { choiceId: 'stay', title: '湖西客栈', time: '08:00', note: '西街', point: { lat: 30.1, lng: 120.1 } },
+    { choiceId: 'stay', activity: '退房', title: '湖西客栈', time: '08:00', note: '西街', point: { lat: 30.1, lng: 120.1 } },
     { title: '前往车站' },
     { choiceId: 'back', title: expect.stringContaining('T7552'), time: '07:16–08:24',
       note: '二等座', conflict: expect.stringContaining('10:15') },

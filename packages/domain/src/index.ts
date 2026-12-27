@@ -69,6 +69,7 @@ export const BlockSchema = z.discriminatedUnion('type', [
       .array(
         z.object({
           choiceId: id.optional(),
+          activity: label.optional(),
           conflict: note.optional(),
           time: z.string().max(40).optional(),
           title: label,
