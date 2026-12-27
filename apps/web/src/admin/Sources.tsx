@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronUp, Database, ListOrdered } from 'lucide-react'
+import { useId, useState, type FormEvent } from 'react'
+import { Button, Input, Switch } from '@heroui/react'
+import { ChevronDown, ChevronUp, Database, ListOrdered, Pencil, RotateCcw } from 'lucide-react'
 import type { AdminOverview, SourcePolicy } from '@travel/domain'
-import { Dialog, Notice, Spinner } from '../primitives'
+import { Dialog, Notice } from '../primitives'
 import type { CredentialChanges } from './api'
 
 type Priority = keyof SourcePolicy['priorities']
@@ -18,7 +19,7 @@ type SourcesProps = {
 
 const credentials: Record<Provider['credential'], string> = {
   environment: '环境变量',
-  override: '已保存覆盖值',
+  override: '已覆盖',
   missing: '缺少凭据',
   none: '无需凭据',
   remote: '远程管理',
@@ -82,24 +83,33 @@ function CredentialDialog({
     <Dialog title={provider.label + (restore ? ' · 恢复环境值' : ' · 更新凭据')} onClose={onClose}>
       <form autoComplete="off" onSubmit={submit}>
         {restore ? (
-          <p>将删除已保存的覆盖值，改用服务端环境变量。如果未配置环境变量，此数据源将缺少凭据。</p>
+          <p>将删除覆盖值。若服务端未配置环境变量，{provider.label} 将缺少凭据。</p>
         ) : (
           <>
-            <p>新凭据会在服务端加密保存，优先于环境变量使用。保存后无法在此查看。</p>
-            <label className="field">
-              新凭据
-              <input name="credential" type="password" required autoComplete="off" spellCheck={false} />
-            </label>
-            {invalid && <Notice>请输入 1 至 512 个可见 ASCII 字符，凭据中不能包含空格。</Notice>}
+            <p>服务端加密保存，优先于环境变量。保存后不可查看。</p>
+            <Input
+              label="新凭据"
+              name="credential"
+              type="password"
+              isRequired
+              color="primary"
+              variant="bordered"
+              autoComplete="off"
+              spellCheck="false"
+              classNames={{ input: 'text-base' }}
+              isInvalid={invalid || undefined}
+              errorMessage={invalid ? '仅限 1 至 512 个可见 ASCII 字符，不含空格。' : undefined}
+              onValueChange={() => setInvalid(false)}
+            />
           </>
         )}
         <div className="dialog-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <Button type="button" variant="light" color="primary" onPress={onClose}>
             取消
-          </button>
-          <button type="submit" className="button primary">
+          </Button>
+          <Button type="submit" color="primary">
             {restore ? '确认恢复' : '保存凭据'}
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>
@@ -109,6 +119,8 @@ function CredentialDialog({
 export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesProps) {
   const policy = draft ?? data.policy
   const [edit, setEdit] = useState<Edit>()
+  const [explain, setExplain] = useState(false)
+  const listId = useId()
   function change(next: SourcePolicy) {
     onDraft(policyChanged(data.policy, next) ? next : undefined)
   }
@@ -116,68 +128,89 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
   return (
     <div className="admin-sources">
       <section className="admin-section">
-        <h2>
-          <Database size={19} />
-          数据源与凭据
-        </h2>
+        <div className="admin-provider-header">
+          <h2>
+            <Database size={19} />
+            数据源与凭据
+          </h2>
+          <Button
+            size="sm"
+            color="primary"
+            variant="light"
+            aria-controls={listId}
+            aria-expanded={explain}
+            onPress={() => setExplain(!explain)}
+            endContent={explain ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          >
+            {explain ? '收起说明' : '查看说明'}
+          </Button>
+        </div>
         {data.remote ? (
-          <p>数据源、查询顺序和凭据由远程网关管理，请在网关端调整。</p>
+          <p>来源、顺序和凭据由远程网关管理。</p>
         ) : (
-          <p>开关决定后续任务允许使用哪些来源。实际可用性请通过联网自检确认。</p>
+          <p>设置对后续任务生效。可用性见「联网自检」。</p>
         )}
         {!data.remote && !data.canSaveCredentials && (
-          <Notice>请先在服务端设置 TRAVEL_CREDENTIAL_KEY，才能在此更新凭据。</Notice>
+          <Notice>更新凭据需先配置 TRAVEL_CREDENTIAL_KEY。</Notice>
         )}
-        <ul className="admin-providers">
+        <ul className="admin-providers" id={listId}>
           {data.providers.map((provider) => {
             const { id, label, description, credential, keySupported } = provider
             const trial = id === 'flyai' && credential === 'missing'
+            const state = trial ? '试用模式' : credentials[credential]
+            const warning = credential === 'missing' && !trial
             const enabled = data.remote ? provider.enabled : !policy.disabled.includes(id)
+            const labelId = listId + '-' + id
             return (
               <li key={id}>
-                <div>
-                  <strong>{label}</strong>
-                  <span className={credential === 'missing' && !trial ? 'admin-warning' : ''}>
-                    {trial ? '试用模式' : credentials[credential]}
-                  </span>
-                  <p>{description}</p>
-                </div>
-                {!data.remote && keySupported && data.canSaveCredentials && (
+                <strong id={labelId}>{label}</strong>
+                {!data.remote && keySupported && data.canSaveCredentials ? (
                   <div className="admin-credentials">
-                    <button
+                    <Button
                       type="button"
-                      disabled={busy || !!draft}
-                      onClick={() => setEdit({ provider, restore: false })}
+                      size="sm"
+                      variant="light"
+                      color={warning ? 'secondary' : 'primary'}
+                      isDisabled={busy || !!draft}
+                      onPress={() => setEdit({ provider, restore: false })}
+                      title="更新凭据"
                       aria-label={label + ' 更新凭据'}
+                      aria-describedby={labelId + '-state'}
+                      endContent={<Pencil size={13} />}
                     >
-                      更新凭据
-                    </button>
+                      <span id={labelId + '-state'}>{state}</span>
+                    </Button>
                     {credential === 'override' && (
-                      <button
+                      <Button
                         type="button"
-                        disabled={busy || !!draft}
-                        onClick={() => setEdit({ provider, restore: true })}
+                        size="sm"
+                        variant="light"
+                        color="primary"
+                        isIconOnly
+                        isDisabled={busy || !!draft}
+                        onPress={() => setEdit({ provider, restore: true })}
+                        title="恢复环境值"
                         aria-label={label + ' 恢复环境值'}
                       >
-                        恢复环境值
-                      </button>
+                        <RotateCcw size={16} />
+                      </Button>
                     )}
                   </div>
+                ) : (
+                  !data.remote && <span className={warning ? 'admin-warning' : ''}>{state}</span>
                 )}
                 {!data.remote && (
-                  <button
-                    type="button"
-                    className="admin-switch"
-                    role="switch"
-                    aria-checked={enabled}
-                    aria-label={label}
-                    disabled={busy}
-                    onClick={() => change(toggleSource(policy, id))}
-                  >
-                    {enabled ? '允许' : '停用'}
-                    <span />
-                  </button>
+                  <Switch
+                    aria-labelledby={labelId}
+                    isSelected={enabled}
+                    isDisabled={busy}
+                    classNames={{ wrapper: 'm-0', hiddenInput: 'start-0' }}
+                    onValueChange={(next) => {
+                      if (next !== enabled) change(toggleSource(policy, id))
+                    }}
+                  />
                 )}
+                {(explain || id === 'duffel') && <p>{description}</p>}
               </li>
             )
           })}
@@ -190,7 +223,7 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
             <ListOrdered size={19} />
             查询优先级
           </h2>
-          <p>点击箭头调整各类查询的优先顺序。已关闭的数据源会被跳过，重新开启后沿用原顺序。</p>
+          <p>优先使用靠前的来源，跳过停用项。</p>
           <div className="admin-priorities">
             {priorities.map(([key, label]) => {
               const order = policy.priorities[key]
@@ -205,26 +238,30 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
                         <li key={id}>
                           <span className={disabled ? 'admin-dim' : ''}>
                             {source}
-                            {disabled && '（已关闭）'}
+                            {disabled && '（停用）'}
                           </span>
-                          <button
-                            className="icon-button"
+                          <Button
                             type="button"
+                            color="primary"
+                            variant="light"
+                            isIconOnly
                             aria-label={label + ' 上移' + source}
-                            disabled={busy || i === 0}
-                            onClick={() => change(moveSource(policy, key, i, -1))}
+                            isDisabled={busy || i === 0}
+                            onPress={() => change(moveSource(policy, key, i, -1))}
                           >
                             <ChevronUp size={18} />
-                          </button>
-                          <button
-                            className="icon-button"
+                          </Button>
+                          <Button
                             type="button"
+                            color="primary"
+                            variant="light"
+                            isIconOnly
                             aria-label={label + ' 下移' + source}
-                            disabled={busy || i === order.length - 1}
-                            onClick={() => change(moveSource(policy, key, i, 1))}
+                            isDisabled={busy || i === order.length - 1}
+                            onPress={() => change(moveSource(policy, key, i, 1))}
                           >
                             <ChevronDown size={18} />
-                          </button>
+                          </Button>
                         </li>
                       )
                     })}
@@ -238,13 +275,13 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
 
       {draft && (
         <div className="admin-save">
-          <span>有未保存的更改。请先保存或撤销，再执行其他操作。</span>
-          <button disabled={busy} type="button" className="button secondary" onClick={() => onDraft()}>
+          <span>更改尚未保存</span>
+          <Button isDisabled={busy} type="button" variant="light" color="primary" onPress={() => onDraft()}>
             撤销更改
-          </button>
-          <button disabled={busy} type="button" className="button primary" onClick={() => onSave()}>
-            {saving && <Spinner />}保存设置
-          </button>
+          </Button>
+          <Button isDisabled={busy} isLoading={saving} type="button" color="primary" onPress={() => onSave()}>
+            保存设置
+          </Button>
         </div>
       )}
       {edit && <CredentialDialog edit={edit} onClose={() => setEdit(undefined)} onSave={onSave} />}
