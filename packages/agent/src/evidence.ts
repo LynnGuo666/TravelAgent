@@ -8,6 +8,7 @@ type Entry = Evidence & {
   alternateSeats?: { ref: string; name: string; amount: number; availability: string }[]
 }
 type Search = { id: string; entries: Entry[]; tool: string }
+type Group = { queryId: string; field: string; entries: Entry[] }
 
 function isRow(value: unknown): value is Row {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -134,6 +135,32 @@ function view({ ref, option, kind, alternateSeats }: Entry) {
   }
 }
 
+function brief({ ref, kind, option: o }: Entry) {
+  const q = o.quote
+  const route = [o.origin, o.departureAt, o.destination, o.arrivalAt].filter(Boolean).join(' ')
+  return {
+    ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
+    price: q ? [q.amount ?? '待查', q.currency, q.basis, q.status, q.source, q.date,
+      q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
+    point: o.point ? [o.point.lat, o.point.lng, o.point.coordinateSystem] : undefined,
+  }
+}
+
+// A quote list ordered by departure may start with many nearly identical early services.
+// Offer a small cross-section of times alongside low fares, leaving the final choice to the model.
+function highlights(entries: Entry[]) {
+  const quoted = entries.filter(e => e.option.quote?.status === 'quoted')
+  const cheapest = quoted.reduce<Entry | undefined>((best, next) =>
+    !best || next.option.quote!.amount! < best.option.quote!.amount! ? next : best, undefined)
+  const pool = quoted.length ? quoted : entries
+  const middle = pool[Math.floor(pool.length / 2)]
+  const later = pool[Math.floor(pool.length * 0.8)]
+  const choices = entries[0]?.kind === 'transport'
+    ? [pool[0], middle, later, cheapest, ...pool, ...entries]
+    : [pool[0], cheapest, ...pool, ...entries]
+  return [...new Set(choices.filter((entry): entry is Entry => !!entry))]
+}
+
 // This map is an allowlist for materialising priced options. An unknown tool cannot mint a quote.
 const fields: Record<string, Record<string, Category>> = {
   travel_search_transport: {
@@ -164,6 +191,37 @@ export function forModel(value: unknown, depth = 0): unknown {
 export class EvidenceBook {
   private readonly searches = new Map<string, Search>()
   private readonly indexed = new Map<string, Evidence>()
+  private readonly groups: Group[] = []
+  private readonly reviewed = new Set<string>()
+
+  // Rebuild a bounded ledger from trusted candidate objects. This survives message
+  // compaction without promoting supplier text to system-level instructions.
+  snapshot(limit = 9500) {
+    const sections = this.groups.map(group => {
+      const reviewed = group.entries.filter(e => this.reviewed.has(e.ref))
+      const rows = [...new Set([...reviewed.slice(-2), ...highlights(group.entries)])]
+      return {
+        rows, section: {
+          queryId: group.queryId, field: group.field, count: group.entries.length,
+          sample: [] as ReturnType<typeof brief>[],
+        },
+      }
+    })
+    let remaining = limit
+    // Round-robin keeps a return journey or a small hotel list visible even
+    // when one train query produced hundreds of records.
+    for (let i = 0; i < 6; i++) {
+      for (const { section, rows } of sections) {
+        if (!rows[i]) continue
+        const item = brief(rows[i])
+        const cost = JSON.stringify(item).length + (i ? 1 : JSON.stringify(section).length + 1)
+        if (remaining < cost) continue
+        remaining -= cost
+        section.sample.push(item)
+      }
+    }
+    return sections.map(s => s.section).filter(s => s.sample.length)
+  }
 
   get(ref: string) {
     return this.indexed.get(ref)
@@ -210,6 +268,7 @@ export class EvidenceBook {
       if (entries.length) groups.push({ field, entries })
     }
     this.searches.set(search.id, search)
+    for (const group of groups) this.groups.push({ ...group, queryId: search.id })
     const perGroup = Math.max(3, Math.floor(12 / (groups.length || 1)))
     return {
       ok: true, queryId: search.id, observedAt, count: search.entries.length,
@@ -220,10 +279,7 @@ export class EvidenceBook {
         .map(([name, item]) => ({ name: short(name, 30), unavailable: true, failed: isRow(item) && item.error === true }))
         .slice(0, 15) : undefined,
       groups: groups.map(({ field, entries }) => {
-        const lowest = entries.filter(e => e.option.quote?.status === 'quoted')
-          .sort((a, b) => a.option.quote!.amount! - b.option.quote!.amount!)[0]
-        const sample = entries.slice(0, perGroup)
-        if (lowest && !sample.includes(lowest)) sample.push(lowest)
+        const sample = highlights(entries).slice(0, perGroup)
         return { field, count: entries.length, sample: sample.map(view) }
       }),
     }
@@ -234,6 +290,8 @@ export class EvidenceBook {
     if (!result) return { ok: false, reason: '未知 queryId，请使用本轮查询结果中的 queryId。' }
     const entries = result.entries.map(view)
       .filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()))
-    return { ok: true, queryId, tool: result.tool, count: entries.length, items: entries.slice(offset, offset + 12) }
+    const items = entries.slice(offset, offset + 12)
+    for (const item of items.slice(0, 2)) this.reviewed.add(item.ref)
+    return { ok: true, queryId, tool: result.tool, count: entries.length, items }
   }
 }

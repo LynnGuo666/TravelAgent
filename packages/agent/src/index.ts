@@ -2,7 +2,7 @@ import { Ajv, type ValidateFunction } from 'ajv'
 import { z } from 'zod'
 import { type ChatMessage, type ChatModel, type ToolCall, type FunctionSpec, modelFromEnv } from '@travel/ai'
 import type { AgentInput, AgentResult, Tool } from '@travel/domain'
-import { appendRound, context, internalTools, modelText } from './context.js'
+import { appendRound, context, internalTools, modelText, turnContext } from './context.js'
 import { EvidenceBook, forModel } from './evidence.js'
 import { ask, composePage, DraftError, readBlock, review } from './page.js'
 
@@ -136,19 +136,34 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
   const cache = new Map<string, Promise<unknown>>()
   const base = context(input)
   const rounds: ChatMessage[][] = []
+  const finalTools = specs.filter(s => s.name === 'publish_page' || s.name === 'ask_user')
+  const startTime = Date.now()
+  const timeBudget = bounded(options.timeoutMs, 360_000, 1_800_000)
+  const reserveRounds = Math.min(3, Math.max(1, Math.floor(maxRounds / 3)))
+  const seen = new Set<string>()
+  const failed = new Map<string, number>()
   let callsLeft = maxCalls
   let corrections = 0
+  let stalled = 0
+  let closing = false
+  let progressed = false
 
   async function research(call: ToolCall) {
     const args = parseArgs(call)
+    const cacheKey = call.name + key(args)
     if (call.name === 'review_results') {
       const { queryId, keyword, offset } = review.parse(args)
-      return book.review(queryId, keyword, offset)
+      const reply = book.review(queryId, keyword, offset)
+      if (reply.items?.length && !seen.has(cacheKey)) progressed = true
+      seen.add(cacheKey)
+      return reply
     }
     if (call.name === 'read_block') {
       const { blockId } = readBlock.parse(args)
       const block = input.previous?.blocks.find(b => b.id === blockId)
       if (!block) throw new DraftError('未找到旧块，请核对 blockId')
+      if (!seen.has(cacheKey)) progressed = true
+      seen.add(cacheKey)
       return forModel(block)
     }
     if (call.name === 'publish_page' || call.name === 'ask_user') {
@@ -160,7 +175,7 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
       throw new DraftError('参数错误 ' + (entry.validate.errors ?? []).slice(0, 4)
         .map(e => e.instancePath + ' ' + e.message).join('，'))
     }
-    const cacheKey = call.name + key(args)
+    if ((failed.get(cacheKey) ?? 0) >= 2) throw new DraftError('本次查询已失败两次，请换用其他来源或交付已核实内容')
     const hit = cache.get(cacheKey)
     if (hit) return hit
     const controller = AbortSignal.any([signal, AbortSignal.timeout(bounded(options.toolTimeoutMs, 50_000, 120_000))])
@@ -169,10 +184,16 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
     cache.set(cacheKey, result)
     try {
       const answer = await result
-      if (!answer || (typeof answer === 'object' && 'ok' in answer && answer.ok === false)) cache.delete(cacheKey)
+      if (!answer || (typeof answer === 'object' && 'ok' in answer && answer.ok === false)) {
+        cache.delete(cacheKey)
+        failed.set(cacheKey, (failed.get(cacheKey) ?? 0) + 1)
+      } else if (!(typeof answer === 'object' && 'count' in answer && answer.count === 0)) {
+        progressed = true
+      }
       return answer
     } catch (error) {
       cache.delete(cacheKey)
+      failed.set(cacheKey, (failed.get(cacheKey) ?? 0) + 1)
       if (controller.aborted && !signal.aborted) throw new DraftError('查询超时，未能确认结果')
       throw error
     }
@@ -180,9 +201,20 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
 
   for (let turnIndex = 0; turnIndex < maxRounds; turnIndex++) {
     signal.throwIfAborted()
+    const remaining = maxRounds - turnIndex
+    const researchTurns = remaining - reserveRounds
+    // Time, request count and consecutive no-op rounds can all force an early
+    // handoff. Keep the original hard limits, including time to fix validation.
+    closing ||= researchTurns <= 0 || callsLeft === 0 || stalled >= 2 ||
+      Date.now() - startTime >= timeBudget - Math.min(timeBudget * 0.3, 100_000)
     const progress = input.previous ? '结合现有选择，核对调整方案' : '梳理旅行需求和可行方案'
-    await input.onProgress(turnIndex === 0 ? progress : '整理查询结果与行程安排')
-    const turn = await cancellable(() => model.complete([...base, ...rounds.flat()], specs, signal), signal)
+    await input.onProgress(closing ? '核对已有资料，编排行程页面' :
+      turnIndex === 0 ? progress : '整理查询结果与行程安排')
+    const messages = turnContext(base, rounds, {
+      closing, remaining, callsLeft, researchTurns, stalled,
+      ledger: closing || rounds.length < turnIndex ? book.snapshot() : [],
+    })
+    const turn = await cancellable(() => model.complete(messages, closing ? finalTools : specs, signal), signal)
     signal.throwIfAborted()
     const calls = turn.calls
     if (!calls.length) {
@@ -208,8 +240,15 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
         corrections++
       }
     } else {
-      if (calls.length > callsLeft || calls.length > 16) break
-      callsLeft -= calls.length
+      if (closing || calls.length > 16) {
+        // Do not execute model requests for hidden tools. Leave a repair turn.
+        closing = true
+        appendRound(rounds, [{ role: 'user', content: '本次查询未执行，请仅调用 publish_page 或 ask_user 完成交付。' }])
+        continue
+      }
+      const allowed = Math.min(calls.length, callsLeft)
+      callsLeft -= allowed
+      progressed = false
       const actions = new Set(calls.map(c => labels.get(c.name) ?? '查阅旅行资料'))
       await input.onProgress([...actions].slice(0, 4).join('、'))
       const replies = new Array<ChatMessage>(calls.length)
@@ -219,15 +258,17 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
           signal.throwIfAborted()
           const index = next++
           const call = calls[index]!
-          const result = await research(call).catch(error => {
-            diagnostic('tool_error', call, error)
-            return invalid(error)
-          })
+          const result = index >= allowed ? { ok: false, reason: '查询额度已用完，请根据已有结果交付。' }
+            : await research(call).catch(error => {
+              diagnostic('tool_error', call, error)
+              return invalid(error)
+            })
           signal.throwIfAborted()
           const content = modelText(result, Math.min(10_000, Math.floor(32_000 / calls.length)))
           replies[index] = { role: 'tool', callId: call.id, content }
         }
       }))
+      stalled = progressed ? 0 : stalled + 1
       appendRound(rounds, [{ role: 'assistant', content: '', calls }, ...replies])
     }
     if (corrections > 3) throw new AgentError('AGENT_INVALID_OUTPUT', '模型未生成可验证的行程，本次内容未保存。')
