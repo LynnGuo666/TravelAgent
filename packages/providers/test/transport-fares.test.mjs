@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeFlyaiTransport, searchFlyai } from '../server/ota/flyai.mjs';
-import { normalizeTuniuFlights, searchTuniu } from '../server/ota/tuniu.mjs';
+import { normalizeTuniuFlights, normalizeTuniuTrains, searchTuniu } from '../server/ota/tuniu.mjs';
+import { isoLocal } from '../server/ota/normalize.mjs';
 import { summarizeOffers, validOffers } from '../server/mcp-data/transport.mjs';
 
 const day = '2027-01-05';
@@ -81,4 +82,18 @@ test('途牛单条脏数据不阻断整批，不自动推断跨天或把次日�
   assert.equal(rows.length, 1);
   assert.equal(rows[0].arrivalAt, '2027-01-06T02:00:00');
   assert.equal(rows[0].totalPrice, 150.3);
+});
+
+test('交通供应商仅采用有效的站点当地时间，不截断时区或接受滚动日期', () => {
+  assert.equal(isoLocal('2028-02-29 11:01'), '2028-02-29T11:01:00');
+  assert.equal(isoLocal('2027-01-05T11:01:42.000'), '2027-01-05T11:01:42');
+  for (const value of ['2027-02-29 09:00', day + ' 24:01', day + ' 09:60', day + ' 09:12:60', day + 'T09:27:00Z',
+    day + 'T09:27:00-05:00', day + ' 09:27 unknown', 123, null]) assert.equal(isoLocal(value), null);
+  assert.deepEqual(normalizeFlyaiTransport([journey('25', { ...train, arrDateTime: '2027-02-30 10:20' })], 'train'), []);
+  const valid = { trainNum: 'T123', departureTime: '09:30', arrivalTime: '11:00', trainType: 'direct',
+    price: { edzPrice: 65 }, seatAvailable: { edzNum: 1 } };
+  const rows = normalizeTuniuTrains({ data: [null, { ...valid, departureTime: 930 }, valid] }, day);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].departureAt, day + 'T09:30:00');
+  assert.equal(rows[0].totalPrice, 65);
 });
