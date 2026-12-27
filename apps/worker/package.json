@@ -1,0 +1,19 @@
+{
+  "name": "@travel/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@travel/store": "workspace:*",
+    "@travel/domain": "workspace:*",
+    "@travel/config": "workspace:*",
+    "@travel/agent": "workspace:*",
+    "@travel/providers": "workspace:*"
+  }
+}

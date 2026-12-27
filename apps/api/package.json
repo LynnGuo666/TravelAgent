@@ -1,0 +1,24 @@
+{
+  "name": "@travel/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@travel/store": "workspace:*",
+    "@travel/domain": "workspace:*",
+    "@travel/agent": "workspace:*",
+    "@travel/worker": "workspace:*",
+    "@travel/config": "workspace:*",
+    "@travel/legacy": "workspace:*",
+    "@travel/sdk": "workspace:*",
+    "@hono/node-server": "^1.19.0",
+    "hono": "^4.10.0",
+    "zod": "^4.1.0"
+  }
+}
