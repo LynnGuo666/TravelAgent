@@ -247,7 +247,12 @@
 }
 .tj-option[data-compact] .tj-offer-name { gap: 1px 7px; grid-column: 1; }
 .tj-option[data-compact] .tj-offer-name strong { line-height: 1.35; }
-.tj-option[data-compact] .tj-offer-name .tj-change { color: var(--tj-ink); font-weight: 550; }
+.tj-option[data-compact] .tj-offer-name .tj-change {
+  color: var(--tj-ink);
+  font-weight: 550;
+  text-wrap: balance;
+  word-break: keep-all;
+}
 .tj-option[data-compact] .tj-fare { grid-column: 1; grid-row: 2; font-size: 12px; line-height: 1.45; }
 .tj-option[data-compact] .tj-price {
   display: flex;
@@ -339,6 +344,17 @@
   .tj-option[data-compact] .tj-journey > span { font-size: 12px; }
   .tj-option[data-compact] .tj-journey b { font-size: 17px; }
   .tj-option[data-compact] .tj-journey small { font-size: 11px; }
+}
+@container blocks (max-width: 335px) {
+  .tj-option[data-compact] .tj-journey > span { text-wrap: balance; }
+  .tj-option[data-compact]:has(.tj-segments) .tj-journey { width: calc(100% - 48px); }
+  .tj-option[data-compact] .tj-option-links summary { padding-inline: 2px; }
+  .tj-option[data-compact] .tj-option-links .tj-more { gap: 1px; font-size: 12px; }
+  .tj-option[data-compact]:has(.tj-segments) .tj-more {
+    max-width: 42px;
+    line-height: 1.2;
+    text-align: center;
+  }
 }
 @media print {
   .tj-order, .tj-order-menu { display: none; }
