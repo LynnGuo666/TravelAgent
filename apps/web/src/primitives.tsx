@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { AlertCircle, ArrowRight, LoaderCircle, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Button, Modal, ModalBody, ModalContent, ModalHeader, Spinner as HeroSpinner } from '@heroui/react'
+import { AlertCircle, ArrowRight, X } from 'lucide-react'
 
 export function Brand({ compact }: { compact?: boolean }) {
   return (
@@ -20,43 +21,38 @@ type DialogProps = {
 }
 
 export function Dialog({ title, children, onClose, pending, drawer }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
-  useEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-
   return (
-    <dialog
-      ref={ref}
-      className={drawer ? 'modal drawer' : 'modal'}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault()
-        if (!pending) onClose()
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !pending) onClose()
+    <Modal
+      isOpen
+      hideCloseButton
+      placement="center"
+      scrollBehavior="inside"
+      isDismissable={!pending}
+      isKeyboardDismissDisabled={pending}
+      onClose={() => !pending && onClose()}
+      classNames={{
+        base: drawer ? 'modal drawer' : 'modal',
+        backdrop: 'dialog-shade',
+        body: 'dialog-body',
       }}
     >
-      <div className="dialog-body">
+      <ModalContent>
         <div className="dialog-top">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="icon-button"
-            disabled={pending}
+          <ModalHeader as="h2">{title}</ModalHeader>
+          <Button
+            isIconOnly
+            radius="full"
+            variant="light"
+            onPress={onClose}
+            isDisabled={pending}
             aria-label="关闭"
           >
             <X size={19} />
-          </button>
+          </Button>
         </div>
-        {children}
-      </div>
-    </dialog>
+        <ModalBody>{children}</ModalBody>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -70,7 +66,7 @@ export function Notice({ children }: { children: ReactNode }) {
 }
 
 export function Spinner() {
-  return <LoaderCircle aria-label="处理中" className="spin" size={17} />
+  return <HeroSpinner aria-label="处理中" size="sm" color="current" />
 }
 
 export function Unavailable({ reason, retry }: { reason: string; retry?: () => void }) {
@@ -81,9 +77,9 @@ export function Unavailable({ reason, retry }: { reason: string; retry?: () => v
       <p role="alert">{reason}</p>
       <div className="dialog-actions">
         {retry && (
-          <button className="button secondary" type="button" onClick={retry}>
+          <Button variant="bordered" color="primary" onPress={retry}>
             重试
-          </button>
+          </Button>
         )}
         <a className="button primary" href="/">
           返回首页 <ArrowRight size={16} />

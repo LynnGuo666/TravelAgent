@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HeroUIProvider } from '@heroui/react'
+import { Button, HeroUIProvider, Input } from '@heroui/react'
 import { TravelClient } from '@travel/sdk'
 import { client, errorMessage, type Config } from './client'
 import { Brand, Notice, Spinner, Unavailable } from './primitives'
@@ -43,21 +43,18 @@ function Login({ onLogin }: { onLogin: () => void }) {
       <div className="panorama" aria-hidden="true" />
       <Brand />
       <form className="login" onSubmit={login}>
-        <label className="field">
-          访问密钥
-          <input
-            type="password"
-            required
-            name="key"
-            aria-label="访问密钥"
-            placeholder="请输入服务管理员提供的密钥"
-            autoComplete="current-password"
-          />
-        </label>
+        <Input
+          type="password"
+          isRequired
+          name="key"
+          label="访问密钥"
+          variant="bordered"
+          autoComplete="current-password"
+        />
         {error && <Notice>{error}</Notice>}
-        <button type="submit" disabled={pending} className="button primary">
-          {pending && <Spinner />}打开旅笺
-        </button>
+        <Button type="submit" isLoading={pending} color="primary">
+          打开旅笺
+        </Button>
       </form>
     </main>
   )

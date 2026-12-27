@@ -1,3 +1,4 @@
+import { Button } from '@heroui/react'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { compareRevisions, type Page } from '@travel/domain'
@@ -113,12 +114,18 @@ export function RevisionDialog({
             <p>两个版本的行程内容和确认状态相同。</p>
           )}
           <div className="revision-actions">
-            <button className="button secondary" type="button" onClick={() => onView(before)}>
+            <Button
+              variant="bordered"
+              color="primary"
+              className="button secondary"
+              type="button"
+              onPress={() => onView(before)}
+            >
               查看 V{before.version.revision}
-            </button>
-            <button className="button primary" type="button" onClick={() => onView(null)}>
+            </Button>
+            <Button color="primary" className="button primary" type="button" onPress={() => onView(null)}>
               查看当前版本
-            </button>
+            </Button>
           </div>
         </>
       )}

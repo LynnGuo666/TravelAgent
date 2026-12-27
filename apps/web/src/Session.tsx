@@ -1,3 +1,4 @@
+import { Button } from '@heroui/react'
 import { useEffect, useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { Dialog, Notice, Spinner } from './primitives'
@@ -66,31 +67,43 @@ export function Logout() {
 
   return (
     <>
-      <button
+      <Button
+        isIconOnly
+        radius="full"
+        variant="light"
+        color="primary"
         type="button"
         className="icon-button"
         aria-label="退出登录"
         title="退出登录"
-        onClick={() => setOpen(true)}
+        onPress={() => setOpen(true)}
       >
         <LogOut size={17} />
-      </button>
+      </Button>
       {open && (
         <Dialog title="退出登录？" pending={pending} onClose={() => setOpen(false)}>
-          <p>这台设备上的未发送草稿会清空。行程和偏好会继续保留。</p>
+          <p>将清空本机草稿，保留行程和偏好。</p>
           {failed && <Notice>暂时无法退出，请检查网络后重试。</Notice>}
           <div className="dialog-actions">
-            <button
+            <Button
+              variant="bordered"
+              color="primary"
               className="button secondary"
-              disabled={pending}
+              isDisabled={pending}
               type="button"
-              onClick={() => setOpen(false)}
+              onPress={() => setOpen(false)}
             >
               取消
-            </button>
-            <button className="button primary" disabled={pending} type="button" onClick={logout}>
+            </Button>
+            <Button
+              color="primary"
+              className="button primary"
+              isDisabled={pending}
+              type="button"
+              onPress={logout}
+            >
               {pending && <Spinner />}确认退出
-            </button>
+            </Button>
           </div>
         </Dialog>
       )}

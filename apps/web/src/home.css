@@ -125,7 +125,7 @@
   width: min(92vw, 410px); text-align: left; background: white; border-radius: 22px;
   padding: 26px; border: 1px solid var(--line); box-shadow: 0 10px 32px #123e3309;
 }
-.login .button { width: 100%; margin-top: 8px; }
+.login > button { width: 100%; margin-top: 16px; }
 @media (max-width: 360px) {
   .home-nav { padding-inline: 11px; }
   .home-nav .button { font-size: 12px; padding-inline: 6px; }

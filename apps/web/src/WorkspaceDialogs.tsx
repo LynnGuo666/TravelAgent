@@ -1,3 +1,4 @@
+import { Button } from '@heroui/react'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, ClipboardCopy } from 'lucide-react'
 import type { Snapshot, TravelClient, Trip, Version } from '@travel/sdk'
@@ -22,17 +23,23 @@ export function ShareDialog({ url, onClose }: { url: string; onClose: () => void
 
   return (
     <Dialog title="分享行程" onClose={onClose}>
-      <p>拥有链接的人可以查看对话、修改和确认这份行程，后续调整也会同步。请只分享给信任的人。</p>
+      <p>持链接者可查看对话、修改并确认行程。只分享给信任的人。</p>
       <label className="field">
         协作链接
         <input ref={link} type="text" value={url} readOnly onFocus={(event) => event.target.select()} />
       </label>
       {status === 'manual' && <Notice>浏览器无法自动复制，请手动复制链接。</Notice>}
       <div className="dialog-actions">
-        <button className="button secondary" type="button" onClick={onClose}>
+        <Button
+          variant="bordered"
+          color="primary"
+          className="button secondary"
+          type="button"
+          onPress={onClose}
+        >
           关闭
-        </button>
-        <button className="button primary" type="button" onClick={copy}>
+        </Button>
+        <Button color="primary" className="button primary" type="button" onPress={copy}>
           {status === 'copied' ? (
             <>
               <Check size={16} />
@@ -44,7 +51,7 @@ export function ShareDialog({ url, onClose }: { url: string; onClose: () => void
               复制链接
             </>
           )}
-        </button>
+        </Button>
       </div>
     </Dialog>
   )
@@ -102,7 +109,7 @@ export function HistoryDialog({
 
   return (
     <Dialog title="历史版本" drawer onClose={onClose}>
-      <p>点开任意版本查看。恢复旧版本时，当前内容仍会保留在历史记录里。</p>
+      <p>恢复旧版会另存为新版本。</p>
       {error && <Notice>{error}</Notice>}
       {!versions && !error && <Spinner />}
       {versions?.length === 0 && <p>还没有保存的版本。</p>}

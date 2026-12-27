@@ -1,3 +1,4 @@
+import { Button } from '@heroui/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { client, errorMessage } from './client'
@@ -21,25 +22,33 @@ export type Setting = keyof typeof titles
 function Counter({ value, onUpdate }: { value: number; onUpdate: (n: number) => void }) {
   return (
     <div className="counter">
-      <button
+      <Button
+        isIconOnly
+        radius="full"
+        variant="light"
+        color="primary"
         className="icon-button"
         type="button"
-        onClick={() => onUpdate(value - 1)}
-        disabled={value <= 1}
+        onPress={() => onUpdate(value - 1)}
+        isDisabled={value <= 1}
         aria-label="减少一人"
       >
         <Minus size={18} />
-      </button>
+      </Button>
       <output aria-live="polite">{value} 人</output>
-      <button
+      <Button
+        isIconOnly
+        radius="full"
+        variant="light"
+        color="primary"
         className="icon-button"
         type="button"
-        onClick={() => onUpdate(value + 1)}
-        disabled={value >= 100}
+        onPress={() => onUpdate(value + 1)}
+        isDisabled={value >= 100}
         aria-label="增加一人"
       >
         <Plus size={18} />
-      </button>
+      </Button>
     </div>
   )
 }
@@ -124,25 +133,27 @@ export function EditDetail({
             </label>
             <div className="inline-options">
               {[2000, 5000, 10000, 20000].map((n) => (
-                <button
+                <Button
+                  variant="light"
+                  color="primary"
                   type="button"
                   key={n}
                   aria-pressed={budget === String(n)}
-                  onClick={() => setBudget(String(n))}
+                  onPress={() => setBudget(String(n))}
                 >
                   ¥{n.toLocaleString('zh-CN')}
-                </button>
+                </Button>
               ))}
             </div>
           </>
         )}
         <div className="dialog-actions">
-          <button type="button" className="button" onClick={() => save(true)}>
+          <Button variant="light" color="primary" type="button" className="button" onPress={() => save(true)}>
             清除
-          </button>
-          <button type="submit" className="button primary">
+          </Button>
+          <Button color="primary" type="submit" className="button primary">
             确定
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>
@@ -200,7 +211,7 @@ export function Preferences({ onClose, onSaved }: { onClose: () => void; onSaved
 
   return (
     <Dialog title="旅行偏好" drawer onClose={onClose} pending={submitting}>
-      <p>旅笺会在之后的规划中参考这些习惯。每次说出的具体要求优先，留空即可取消偏好。</p>
+      <p>新行程默认使用，单次要求优先。留空可清除。</p>
       {error && <Notice>{error}</Notice>}
       {!previous && !error && <Spinner />}
       {previous && (
@@ -244,14 +255,16 @@ export function Preferences({ onClose, onSaved }: { onClose: () => void; onSaved
             <legend>行程节奏</legend>
             <div className="inline-options">
               {['轻松', '适中', '紧凑'].map((item) => (
-                <button
+                <Button
+                  variant="light"
+                  color="primary"
                   key={item}
                   type="button"
                   aria-pressed={pace === item}
-                  onClick={() => setPace(item === pace ? '' : item)}
+                  onPress={() => setPace(item === pace ? '' : item)}
                 >
                   {item}
-                </button>
+                </Button>
               ))}
             </div>
           </fieldset>
@@ -275,12 +288,19 @@ export function Preferences({ onClose, onSaved }: { onClose: () => void; onSaved
             />
           </label>
           <div className="dialog-actions">
-            <button className="button secondary" type="button" onClick={onClose} disabled={submitting}>
+            <Button
+              variant="bordered"
+              color="primary"
+              className="button secondary"
+              type="button"
+              onPress={onClose}
+              isDisabled={submitting}
+            >
               取消
-            </button>
-            <button className="button primary" type="submit" disabled={submitting}>
+            </Button>
+            <Button color="primary" className="button primary" type="submit" isDisabled={submitting}>
               {submitting && <Spinner />}保存偏好
-            </button>
+            </Button>
           </div>
         </form>
       )}
