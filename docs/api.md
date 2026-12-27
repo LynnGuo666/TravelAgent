@@ -20,15 +20,17 @@ curl --fail-with-body -sS "${TRAVEL_API_URL:-http://127.0.0.1:4180}/v1/tasks" \
   --data '{"message":"下周从上海去杭州两天，喜欢散步，给我火车和酒店备选。"}'
 ```
 
-## 单查差旅
+## 通过对话查票和调整行程
 
-同一个任务接口支持查机票、火车票、空铁对比和修改往返方案。网页入口 `/?mode=flight`、`/?mode=train`、`/?mode=transport` 将范围写进首条消息。调用 API 时直接传自然语言即可，无需额外的模式参数。
+网页、API 和任务 MCP 使用同一套对话。将用户原话传入 `message` 即可，无需传模式或拼接前缀。旧的网页链接仍可打开首页，其中的 `mode` 参数会被忽略。
 
 ```json
-{"message":"只比较机票和火车票。下周二上海到北京出差，下午三点前到机场或车站。给直飞和直达高铁二等座各两班。"}
+{"message":"下周二上海去北京出差，飞机和高铁哪个划算？下午三点前到机场或车站，各给两班直达的。"}
 ```
 
-票价卡在 `page.blocks` 中对应 `type: "choices"` 且 `kind: "transport"` 的区段。可选字段 `transportMode` 为 `train` 或 `flight`，`durationMinutes` 为耗时，`transportLeg` 保存能核实的出发和到达城市。单程同日同向的空铁方案互斥，同一组只计所选项。往返分组计价。最晚到达指机场或车站当地时间，接驳到会议地点须另算。需要变更时在原行程的消息接口指定保留和修改的部分。
+票价卡在 `page.blocks` 中对应 `type: "choices"` 且 `kind: "transport"` 的区段。可选字段 `transportMode` 为 `train` 或 `flight`，`durationMinutes` 为耗时，`transportLeg` 保存能核实的出发和到达城市。单程同日同向的空铁方案互斥，同一组只计所选项。往返分组计价。最晚到达指机场或车站当地时间，接驳到会议地点须另算。
+
+追问、改票或追加住宿和游玩都向同一 `/v1/trips/{tripId}/messages` 提交 `message` 和最新 `revision`。结果可在不同版本间从班次扩展为完整行程，也可缩减。客户端应按当前页面内容渲染，保留原链接。
 
 ## 身份和数据范围
 

@@ -27,7 +27,7 @@ pnpm --silent run doctor
 
 1. 选择支持工具调用的 Chat Completions 模型。设置 `TRAVEL_AI_MODEL` 和 `TRAVEL_AI_BASE_URL`，地址保留服务所需的路径，如 `/v1` 或完整的 `/v1/chat/completions`。远程地址使用 HTTPS 和 `TRAVEL_AI_API_KEY`，本机回环服务可用 HTTP 且可不设密钥。宿主已有密钥时，可把该变量名填进 `TRAVEL_AI_KEY_ENV`，直接密钥留空。模型会看到请求、部分对话、偏好、页面摘要和候选信息。
 2. 默认直接调用 [`@travel/providers`](../packages/providers/README.md)。铁路优先查 12306，飞猪支持试用。按需设置 `TUNIU_API_KEY`、`FLYAI_API_KEY`、`DIDA_API_KEY`、`AMAP_API_KEY`。Duffel 需启用服务端开关、配置密钥并在查询中明确指定，可能产生费用。
-3. 在[空铁对比](http://127.0.0.1:4180/?mode=transport)输入「下周三上海到北京，只比较机票和高铁，下午三点前到站或落地」。核对来源与查询时间，改选后检查费用只计算所选班次。再说「只看火车，保留到达时限」，核对同一链接的新版本。这会消耗模型和供应商额度。
+3. 在[首页](http://127.0.0.1:4180/)输入「下周三上海去北京出差，飞机和高铁哪个划算？下午三点前到站或落地。」核对对话中的原话、来源与查询时间，改选后检查费用只计算所选班次。再说「就坐这班，再找一晚住宿」，检查同一链接的新版本保留了去程。这会消耗模型和供应商额度。
 
 macOS 可用 `pnpm --filter @travel/providers run build:mapkit` 构建[地图助手](../packages/providers/deploy/mapkit-mcp/README.md)。OSM 单点反查默认关闭，`TRAVEL_NOMINATIM_URL` 仅填写自托管或获授权的地址。留空仍可使用地点和路线功能。参见[地图来源配置](../packages/providers/README.md#地图定位与路线)与[坐标约定](./provider-coordinates.md)。
 
