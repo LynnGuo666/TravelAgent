@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { AgentError, ModelError, runAgent } from '@travel/agent'
+import { AgentError, ModelError, createAgent } from '@travel/agent'
 import type { AgentInput, AgentResult, Tool } from '@travel/domain'
 import { createProviders } from '@travel/providers'
 import type { Job, Store } from '@travel/store'
@@ -20,7 +20,18 @@ type Options = {
 const unavailable = '旅行服务暂时不可用，之前的行程已保留。请稍后重试。'
 
 export function createWorker(store: Store, options: Options = {}) {
-  const run = options.run ?? runAgent
+  const run =
+    options.run ??
+    createAgent({
+      onDiagnostic:
+        process.env.TRAVEL_AI_DIAGNOSTICS === '1'
+          ? ({ event, tool, issues }) => {
+              // Restrict output to known schema paths and error categories. Do not log inputs or model output.
+              const paths = issues?.map((issue) => issue.replace(/[^a-zA-Z0-9_./-]/g, '').slice(0, 100))
+              console.warn('Agent', event, tool ?? '-', paths?.join(',') || '-')
+            }
+          : undefined,
+    })
   const tools = options.tools ?? createProviders()
   const jobs = store.jobs
   const lease = options.leaseMs ?? 30000
