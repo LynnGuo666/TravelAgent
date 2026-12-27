@@ -11,7 +11,15 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "start": "node --env-file-if-exists=.env --import tsx apps/api/src/main.ts",
+    "worker": "node --env-file-if-exists=.env --import tsx apps/worker/src/main.ts",
+    "mcp": "node --env-file-if-exists=.env --import tsx apps/mcp/src/main.ts",
+    "bot": "node --env-file-if-exists=.env --import tsx apps/bot/src/main.ts",
+    "import:legacy": "node --env-file-if-exists=.env --import tsx apps/api/src/import.ts",
+    "dev": "pnpm --filter @travel/web build && pnpm start",
+    "dev:web": "pnpm --filter @travel/web dev",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",

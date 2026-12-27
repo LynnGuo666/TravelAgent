@@ -6,6 +6,7 @@
 错误为 {error:{code:string,message:string}}，401 需要认证、404 行程或任务不可访问、409 冲突、422 输入错误。POST 创建/追问支持 Idempotency-Key。任务运行中对该行程的并行写入返回 409。
 
 - GET /v1/config → {aiConfigured:boolean,authRequired:boolean,authenticated:boolean} 不需要登录
+- DELETE /v1/session → {ok:true} 清除浏览器会话
 - POST /v1/tasks {message:string,preferences?:Record<string,unknown>,demo?:boolean} → 202 Task；显式 demo 不调用 AI，可直接浏览独立样例
 - GET /v1/tasks/:id → Task
 - GET /v1/tasks/:id/events → SSE，event: task，data 为 TaskEvent，id 为 seq，支持 Last-Event-ID 或 ?after=0，终态关闭
