@@ -15,6 +15,7 @@
     "smoke:trip": "node scripts/smoke-trip.mjs",
     "smoke:mapkit": "node scripts/smoke-mapkit.mjs",
     "smoke:console": "node scripts/smoke-console.mjs",
+    "check:versions": "node scripts/check-versions.mjs",
     "console:dev": "npm --prefix console run dev",
     "console:build": "npm --prefix console run build",
     "console:install": "npm --prefix console ci --ignore-scripts",
