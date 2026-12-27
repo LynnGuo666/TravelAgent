@@ -15,6 +15,6 @@ export function createRequestProviders(credentials = {}) {
     searchFlyaiTransport: async (...args) => (await import('./providers/ota.mjs')).searchFlyaiTransport(...args, runner),
     searchTuniuTransport: async (...args) => (await import('./providers/ota.mjs')).searchTuniuTransport(...args, runner, Boolean(key('tuniu', 'TUNIU_API_KEY'))),
     searchAttractionProducts: async (...args) => (await import('./providers/ota.mjs')).searchAttractionProducts(...args, runner, Boolean(key('tuniu', 'TUNIU_API_KEY'))),
-    searchRailTickets: async (origin, destination, date, filters) => (await import('./providers/rail12306.mjs')).searchRailTickets(origin, destination, date, filters),
+    searchRailTickets: async (...args) => (await import('./providers/rail12306.mjs')).searchRailTickets(...args),
   };
 }

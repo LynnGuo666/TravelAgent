@@ -78,3 +78,16 @@ test('12306 0.3.11 的 SSE 消息中跳过进度，读取对应请求的结果',
     { includeTransfers: false }, { fetchImpl });
   assert.equal(offers[0].trainNumber, 'G1');
 });
+
+test('直达响应过大、格式错误均作为失败处理，不能用中转空结果代替', async () => {
+  for (const issue of [() => new Response('a'.repeat(4 * 1024 * 1024 + 1)),
+    () => Response.json({ result: { content: [{ type: 'text', text: '{}' }] } })]) {
+    const fetchImpl = async (_url, init) => JSON.parse(init.body).params.name === 'get-tickets'
+      ? issue() : Response.json({ result: { content: [{ type: 'text', text: '[]' }] } });
+    const failed = [];
+    const result = await searchRailTickets('上海', '杭州', '2027-01-05', {},
+      { fetchImpl, onPartial: part => failed.push(part) });
+    assert.deepEqual(failed, ['direct']);
+    assert.deepEqual(result, []);
+  }
+});

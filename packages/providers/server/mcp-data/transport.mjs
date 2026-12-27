@@ -212,7 +212,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
     .sort((a, b) => priorityRank(priorities.trains, a.provider) - priorityRank(priorities.trains, b.provider));
 
   const railConfigured = kinds.includes('train') && typeof providers.searchRailTickets === 'function' && status.rail12306?.configured && useSource('rail12306');
-  const railSource = { provider: 'rail12306', kind: 'train', fn: (_kind, from, to, day) => providers.searchRailTickets(from, to, day, filtersFor(day)) };
+  const railSource = { provider: 'rail12306', kind: 'train' };
 
   const primaryTasks = [
     ...flightSources.flatMap(source => directions.map(direction => toTask(source, direction))),
@@ -232,10 +232,18 @@ export async function searchTransport(input, credentials = {}, providers = creat
         const task = tasks[cursor++];
         const startedAt = performance.now();
         try {
-          const rows = validOffers(await task.fn(task.kind, task.from, task.to, task.day));
+          let partial;
+          const rows = validOffers(task.provider === 'rail12306'
+            ? await providers.searchRailTickets(task.from, task.to, task.day, filtersFor(task.day),
+              { onPartial: part => { partial = part; } })
+            : await task.fn(task.kind, task.from, task.to, task.day));
+          if (partial) {
+            const direction = task.direction === 'outbound' ? '去程' : '返程';
+            warnings.add(`12306 ${direction}${partial === 'direct' ? '直达' : '中转'}查询失败，不能推断为无票`);
+          }
           const offers = rows.filter(offer => offer.departureAt.slice(0, 10) === task.day).map(withDuration);
           if (offers.length !== rows.length) warnings.add(`${status[task.provider].label} 返回了其他出发日期的结果，已排除`);
-          results.set(task.key, { offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : offers,
+          results.set(task.key, { partial, offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : offers,
             elapsedMs: Math.round(performance.now() - startedAt) });
         } catch (error) {
           results.set(task.key, { error: String(error?.message || '查询失败').slice(0, 160),
@@ -252,7 +260,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
   if (!selected && kinds.includes('train')) {
     for (const direction of directions) {
       const key = `${railSource.provider}.${railSource.kind}.${direction.direction}`;
-      if (!railConfigured || results.get(key)?.error) {
+      if (!railConfigured || results.get(key)?.error || results.get(key)?.partial === 'direct') {
         railFailed.push(direction.direction);
         for (const source of trainFallbacks) fallbackTasks.push(toTask(source, direction));
       }
@@ -261,7 +269,10 @@ export async function searchTransport(input, credentials = {}, providers = creat
   await runTasks(fallbackTasks);
 
   const executed = [...primaryTasks, ...fallbackTasks];
-  const ok = executed.some(task => !results.get(task.key)?.error);
+  const ok = executed.some(task => {
+    const result = results.get(task.key);
+    return result && !result.error && (result.partial !== 'direct' || result.offers.length > 0);
+  });
   if (!ok) warnings.add('没有可用的数据源或查询均失败，不能推断为无票');
   const output = { ok,
     query: { originCity, destination, startDate, days: spanDays, returnDate, trainNaming: naming,
@@ -310,7 +321,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
     if (!relevant.length) continue;
     const failed = relevant.filter(item => item.error).length;
     status[provider].error = failed === relevant.length;
-    status[provider].partialError = failed > 0 && failed < relevant.length;
+    status[provider].partialError = (failed > 0 && failed < relevant.length) || relevant.some(item => item.partial);
   }
   const buckets = ['outboundFlights', 'returnFlights', 'outboundTrains', 'returnTrains'];
   for (const key of buckets) output[key] = orderOffers(output[key], { sortBy, sortReverse });

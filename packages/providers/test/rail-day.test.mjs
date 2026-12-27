@@ -113,3 +113,30 @@ test('席别明细较大时仍限制每个方向的 JSON 字节数，明示截�
   assert.ok(out.outboundTrains.length > 0 && out.outboundTrains.length < 60);
   assert.ok(out.warnings.some(s => s.includes('去程火车匹配')));
 });
+
+test('分方向回退，直达失败时中转空结果不掩盖故障，中转失败保留直达且不查 OTA', async () => {
+  const calls = [];
+  const provider = {
+    providerAvailability: () => ({ rail12306: { configured: true, label: '12306' },
+      flyai: { configured: true, label: '飞猪' } }),
+    searchRailTickets: async (_from, _to, date, _filters, { onPartial }) => {
+      onPartial(date === day ? 'interline' : 'direct');
+      return date === day ? await trainSource().searchRailTickets() : [];
+    },
+    searchFlyaiTransport: async (_kind, _from, _to, date) => {
+      calls.push(date);
+      return [{ id: 'fly', departureAt: date + 'T09:00:00', arrivalAt: date + 'T10:00:00',
+        trainNumber: 'T1', totalPrice: 60, currency: 'CNY', priceComplete: true }];
+    },
+  };
+  const out = await searchTransport({ ...query, includeTransfers: true, sources: undefined, returnDate: '2027-01-07' }, {}, provider);
+  assert.deepEqual(calls, ['2027-01-07']);
+  assert.equal(out.providerStatus.rail12306.partialError, true);
+  assert.equal(out.outboundTrains[0].sourceId, 'rail12306');
+  assert.equal(out.returnTrains[0].sourceId, 'flyai');
+  assert.ok(out.warnings.some(s => s.includes('去程中转查询失败')));
+  assert.ok(out.warnings.some(s => s.includes('返程直达查询失败')));
+  const only = await searchTransport({ ...query, includeTransfers: true, startDate: '2027-01-07' }, {}, provider);
+  assert.equal(only.ok, false);
+  assert.equal(calls.length, 1);
+});

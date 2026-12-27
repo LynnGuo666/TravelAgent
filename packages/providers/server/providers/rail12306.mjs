@@ -9,16 +9,29 @@ import { controllerFor } from './http-client.mjs';
 
 const callNative = createStdioClient('12306', railEntry ? process.execPath : null, [railEntry]);
 const endpoint = () => process.env.TRAVEL_12306_MCP_URL;
+const MAX_RAIL_BYTES = 4 * 1024 * 1024;
+
+async function readRailResponse(response) {
+  if (!response.body) throw new Error('12306 MCP 响应为空');
+  let bytes = 0;
+  const chunks = [];
+  for await (const chunk of response.body) {
+    bytes += chunk.length;
+    if (bytes > MAX_RAIL_BYTES) throw new Error('12306 MCP 响应过大');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 export async function callRailMcp(method, params = {}, { fetchImpl = fetch, timeoutMs = 18000 } = {}) {
   if (!endpoint()) return callNative(method, params, timeoutMs);
   const response = await fetchImpl(endpoint(), {
-    method: 'POST', signal: controllerFor(timeoutMs),
+    method: 'POST', redirect: 'error', signal: controllerFor(timeoutMs),
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
   if (!response.ok) throw new Error(`12306 MCP HTTP ${response.status}`);
-  const payload = parseMcpResponse(await response.text(), 1);
+  const payload = parseMcpResponse(await readRailResponse(response), 1);
   if (payload.error) throw new Error(`12306 MCP ${payload.error.code || 'error'}`);
   return payload.result;
 }
@@ -35,8 +48,10 @@ async function query(name, args, options) {
     if (result?.isError) throw new Error('12306 MCP 查询失败');
     const text = result?.content?.find(item => item.type === 'text')?.text || '';
     if (/^Error:/i.test(text)) throw new Error(text.slice(0, 120));
+    if (Buffer.byteLength(text) > MAX_RAIL_BYTES) throw new Error('12306 MCP 响应过大');
     const value = JSON.parse(text);
-    recordUsage('rail12306', { ok: true, ms: Date.now() - startedAt, count: Array.isArray(value) ? value.length : null });
+    if (!Array.isArray(value)) throw new Error('12306 MCP 车次格式无效');
+    recordUsage('rail12306', { ok: true, ms: Date.now() - startedAt, count: value.length });
     return value;
   } catch (error) {
     recordUsage('rail12306', { ok: false, ms: Date.now() - startedAt, error: error?.message });
@@ -132,6 +147,8 @@ export async function searchRailTickets(origin, destination, date, filters = {},
   }
   const [direct, interline] = await Promise.allSettled(jobs);
   if (direct.status === 'rejected' && (!interline || interline.status === 'rejected')) throw direct.reason;
+  if (direct.status === 'rejected') options.onPartial?.('direct');
+  if (interline?.status === 'rejected') options.onPartial?.('interline');
   return [
     ...(direct.status === 'fulfilled' ? normalizeRailDirect(direct.value) : []),
     ...(interline?.status === 'fulfilled' ? normalizeRailTransfers(interline.value) : []),
