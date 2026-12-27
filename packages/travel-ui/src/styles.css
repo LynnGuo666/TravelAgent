@@ -4,6 +4,9 @@
 /* Travel blocks use the host's tokens when present and remain usable on their own. */
 .tj-page, .tj-map {
   --tj-pine: var(--pine, #123e33);
+  --tj-on-pine: var(--on-pine, #fff);
+  --tj-surface: var(--surface, #fff);
+  --tj-tint: var(--tint, #e9efe9);
   --tj-ink: var(--ink, #1d2925);
   --tj-muted: var(--muted, #617069);
   --tj-line: var(--line, #e1e4dc);
@@ -15,6 +18,26 @@
   font-variant-numeric: tabular-nums;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* The embedding app owns the mode. Use the same fallback palette on a standalone map. */
+@media screen {
+  .dark :is(.tj-page, .tj-map) {
+    color-scheme: dark;
+    --tj-pine: var(--pine, #a2dfc5);
+    --tj-on-pine: var(--on-pine, #0f3027);
+    --tj-surface: var(--surface, #192825);
+    --tj-tint: var(--tint, #233c33);
+    --tj-ink: var(--ink, #e7efeb);
+    --tj-muted: var(--muted, #afc0b9);
+    --tj-line: var(--line, #31443e);
+    --tj-orange: var(--amber, #ffac79);
+    --tj-selected: var(--tj-tint);
+    --tj-selected-edge: #77b99e;
+    --tj-accent-surface: #412e24;
+    --tj-warning: #ffc39e;
+    --tj-underline: #638b7b;
+    --tj-dot: #81b59f;
+  }
 }
 .tj-page { container: blocks / inline-size; }
 .tj-page *, .tj-map * { box-sizing: border-box; }
@@ -59,9 +82,9 @@
   padding: 13px 16px;
   margin: 18px 0 0;
   border-radius: 12px;
-  background: #fbede0;
+  background: var(--tj-accent-surface, #fbede0);
   font-size: 13px;
-  color: #843c21;
+  color: var(--tj-warning, #843c21);
 }
 .tj-warning svg { margin-top: 2px; }
 .tj-warning li + li { margin-top: 6px; }
@@ -93,7 +116,7 @@
   font-size: 13px;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: #b4c4bb;
+  text-decoration-color: var(--tj-underline, #b4c4bb);
   text-decoration-thickness: 1px;
   min-height: 27px;
 }
@@ -120,8 +143,8 @@
   justify-self: center;
   margin-top: 8px;
   border-radius: 50%;
-  border: 2px solid #3a6e5c;
-  background: white;
+  border: 2px solid var(--tj-dot, #3a6e5c);
+  background: var(--tj-surface);
   z-index: 1;
 }
 .tj-stop:first-child .tj-dot { border-color: var(--tj-orange); background: var(--tj-orange); }
@@ -143,9 +166,11 @@
 /* Checklist and budget */
 .tj-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); column-gap: 24px; }
 .tj-check { margin: 0; padding: 10px 0; max-width: 100%; align-items: flex-start; }
-.tj-check .tj-check-mark { margin-top: 2px; }
-.tj-check .tj-check-label { font-size: 15px; }
-.tj-check[data-selected="true"] .tj-check-label { color: var(--tj-muted); }
+.tj-check .tj-check-mark { margin-top: 2px; color: var(--tj-on-pine); }
+.tj-check .tj-check-mark::before { border-color: var(--tj-muted); }
+.tj-check .tj-check-mark::after { background-color: var(--tj-pine); }
+.tj-check .tj-check-label { font-size: 15px; color: var(--tj-ink); }
+.tj-check[data-selected="true"] .tj-check-label { color: var(--tj-muted); opacity: 1; }
 .tj-budget-row, .tj-totals p { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
 .tj-budget-row { padding-block: 12px; }
 .tj-budget-row:first-child { padding-top: 0; }
@@ -256,6 +281,20 @@
   .tj-page * { transition: none !important; }
 }
 @media print {
+  .tj-page, .tj-map {
+    color-scheme: light;
+    --tj-ink: #111;
+    --tj-muted: #444;
+    --tj-pine: #123e33;
+    --tj-on-pine: #fff;
+    --tj-orange: #aa4925;
+    --tj-line: #ccc;
+    --tj-surface: #fff;
+    --tj-tint: #fff;
+    --tj-accent-surface: #fff;
+    --tj-selected: #fff;
+    background: #fff;
+  }
   .tj-reminders details::details-content, .tj-budget-details::details-content { content-visibility: visible; }
   .tj-reminders summary > span:last-child, .tj-budget-details summary svg { display: none; }
   .tj-option, .tj-stop, .tj-map, .tj-budget-row { break-inside: avoid; }

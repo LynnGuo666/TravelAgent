@@ -10,10 +10,10 @@
   color: var(--tj-ink);
   border: 1px solid var(--tj-line);
   border-radius: 15px;
-  background: white;
+  background: var(--tj-surface);
   transition: border-color .18s, background .18s;
 }
-.tj-option[data-selected="true"] { background: #f1f6f0; border-color: #487461; }
+.tj-option[data-selected="true"] { background: var(--tj-selected, #f1f6f0); border-color: var(--tj-selected-edge, #487461); }
 .tj-option:has(input:enabled):hover { border-color: var(--tj-pine); }
 .tj-option:has(input:focus-visible) { outline: 2px solid var(--tj-pine); outline-offset: 2px; }
 .tj-option-pick {
@@ -40,15 +40,15 @@
   height: 18px;
   flex: none;
   margin-top: 3px;
-  border: 1.5px solid #9aa79e;
+  border: 1.5px solid var(--tj-muted);
   border-radius: 50%;
-  background: #fff;
+  background: var(--tj-surface);
   color: transparent;
 }
 .tj-option-pick input:checked + .tj-radio {
   border-color: var(--tj-pine);
   background: var(--tj-pine);
-  color: #fff;
+  color: var(--tj-on-pine);
 }
 .tj-option-body {
   display: grid;
@@ -66,7 +66,7 @@
 }
 .tj-offer-name strong { font-size: 16px; line-height: 1.5; font-weight: 650; }
 .tj-offer-name small { font-size: 12px; color: var(--tj-muted); }
-.tj-rec { height: 20px; padding: 0 6px; color: var(--tj-orange); background: #fae8db; }
+.tj-rec { height: 20px; padding: 0 6px; color: var(--tj-warning, #98411f); background: var(--tj-accent-surface, #fae8db); }
 .tj-rec-label { font-size: 12px; font-weight: 550; padding: 0; }
 .tj-price, .tj-no-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; color: var(--tj-pine); }
 .tj-no-price { color: var(--tj-muted); font-size: 13px; }
