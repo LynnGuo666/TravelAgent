@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function locateHotel(page: Page, from: '住宿' | '日程') {
+  const section = from === '住宿' ? '.tj-option[data-selected=true]' : '.tj-stop'
+  const locate = page.locator(section).getByRole('button', { name: '在行程地图定位西溪小屋' })
+  await locate.click()
+  await expect(page.locator('.tj-map-selector select')).toHaveValue('0')
+  await expect(page.locator('.tj-pin[aria-pressed=true]')).toHaveAccessibleName('1 · 西溪小屋')
+  const back = page.getByRole('button', { name: '返回' + from })
+  await expect(back).toBeFocused()
+  await back.click()
+  await expect(locate).toBeFocused()
+  await expect(back).toHaveCount(0)
+}
 
 test('追问、查询住宿、改选、按自然语言修订并恢复历史版本', async ({ page, browser }) => {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
@@ -16,7 +29,7 @@ test('追问、查询住宿、改选、按自然语言修订并恢复历史版�
   await expect(total).toContainText('¥176')
   await expect(page.locator('.tj-stop h3')).toHaveText('入住 · 西溪小屋')
   await expect(page.locator('.tj-map-selector option').nth(1)).toContainText('西溪小屋')
-  await page.locator('.tj-map').scrollIntoViewIfNeeded()
+  await locateHotel(page, '日程')
   await expect(page.locator('.tj-map-status')).toContainText('底图未加载', { timeout: 10000 })
   const url = page.url()
   await chat.fill('改名为湖边慢行')
@@ -32,6 +45,7 @@ test('追问、查询住宿、改选、按自然语言修订并恢复历史版�
   await other.goto(shared)
   await expect(other.getByRole('heading', { name: '湖边慢行' })).toBeVisible()
   expect(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await locateHotel(other, '住宿')
   await other.getByRole('button', { name: '历史版本' }).click()
   await other.getByRole('button', { name: /V1\b/ }).click()
   await other.getByRole('button', { name: '恢复此版本' }).click()
