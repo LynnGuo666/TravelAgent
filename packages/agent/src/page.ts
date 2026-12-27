@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { PageSchema, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
+import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import type { EvidenceBook } from './evidence.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
@@ -26,6 +26,7 @@ const block = z.discriminatedUnion('type', [
   z.strictObject({ ...shared, type: z.literal('timeline'), date: z.iso.date().optional(),
     items: z.array(z.strictObject({
       time: text.max(40).optional(), title, note: text.optional(), pointRef: ref.optional(),
+      choiceId: id.describe('关联同页 transport 或 stay 的 choices 块 id。班次与酒店信息随所选方案变化。').optional(),
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
@@ -43,11 +44,18 @@ export const publish = z.strictObject({
   order: z.array(id).max(100).optional(),
   selections: z.array(z.strictObject({ blockId: id, optionId: id })).max(100).optional(),
 })
-// Older models sometimes copy quantity from the previous page. It is deliberately
-// absent from the advertised tool schema. Count people using travellers, never nights.
-function withoutModelQuantities(value: unknown) {
+// Older clients may echo system-computed fields. Recompute them from the
+// user's selections, without advertising these fields as model inputs.
+function withoutDerivedFields(value: unknown) {
   if (!value || typeof value !== 'object' || !('blocks' in value) || !Array.isArray(value.blocks)) return value
   return { ...value, blocks: value.blocks.map(item => {
+    if (item?.type === 'timeline' && Array.isArray(item.items)) {
+      return { ...item, items: item.items.map((stop: unknown) => {
+        if (!stop || typeof stop !== 'object' || !('conflict' in stop)) return stop
+        const { conflict: _conflict, ...rest } = stop
+        return rest
+      }) }
+    }
     if (item?.type !== 'choices') return item
     const { quantity: _quantity, ...rest } = item
     return rest
@@ -120,7 +128,7 @@ function materialise(
       return { type: 'map', id: input.id, title: input.title, points: input.pointRefs.map(key => location(book, key)) }
     case 'timeline':
       return { ...input, items: input.items.map(({ pointRef, ...item }) =>
-        pointRef ? { ...item, point: location(book, pointRef) } : item) }
+        pointRef && !item.choiceId ? { ...item, point: location(book, pointRef) } : item) }
     case 'checklist': {
       unique(input.items.map(item => item.id), '清单项 id')
       const old = previous?.type === 'checklist' ? previous.items : []
@@ -219,9 +227,33 @@ function checkDates(page: Page) {
   }
 }
 
+// A stable ID may be reused for fresh offers. Repurposing it must also update
+// any dependent timeline, even if the replacement passes structural validation.
+function checkRetainedLinks(previous: Page, page: Page, changed: Set<string>) {
+  const before = new Map(previous.blocks.map(block => [block.id, block]))
+  const after = new Map(page.blocks.map(block => [block.id, block]))
+  for (const day of previous.blocks) {
+    if (day.type !== 'timeline' || changed.has(day.id) || !after.has(day.id)) continue
+    for (const { choiceId } of day.items) {
+      if (!choiceId || !changed.has(choiceId)) continue
+      const a = before.get(choiceId)
+      const b = after.get(choiceId)
+      if (a?.type !== 'choices' || b?.type !== 'choices') continue
+      const old = a.options.find(o => o.id === a.selectedId)
+      const next = b.options.find(o => o.id === b.selectedId)
+      const reversed = a.kind === 'transport' && old?.origin && old.destination && old.origin !== old.destination &&
+        old.origin === next?.destination && old.destination === next.origin
+      if (a.kind !== b.kind || reversed) {
+        throw new DraftError('备选组 ' + choiceId + ' 的用途或方向已变，请同步更新日程 ' + day.id +
+          ' 的 choiceId 和安排，或沿用原有用途。', 'stale_choice')
+      }
+    }
+  }
+}
+
 /** Patch an isolated copy. Missing fields and untouched blocks always retain the previous value. */
 export function composePage(args: unknown, previous: Page | null, book: EvidenceBook, now: string): AgentResult {
-  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = publish.parse(withoutModelQuantities(args))
+  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = publish.parse(withoutDerivedFields(args))
   if (!previous && (!meta.title || !blocks.length)) throw new DraftError('初次生成需要 title 和非空 blocks')
   unique(blocks.map(b => b.id), '块 id')
   unique(removeBlockIds, '要移除的块 id')
@@ -251,7 +283,10 @@ export function composePage(args: unknown, previous: Page | null, book: Evidence
   if (!ids.length || ids.length !== state.size || ids.some(k => !state.has(k))) {
     throw new DraftError('行程至少需要一个块，order 需包含当前全部块 id')
   }
-  const page = PageSchema.parse({ ...previous, ...meta, blocks: ids.map(key => state.get(key)) })
+  const page = validatePage({ ...previous, ...meta, blocks: ids.map(key => state.get(key)) })
+  if (previous) checkRetainedLinks(previous, page, new Set([
+    ...blocks.map(b => b.id), ...selections.map(s => s.blockId),
+  ]))
   checkDates(page)
   if (previous && isDeepStrictEqual(JSON.parse(JSON.stringify(page)), JSON.parse(JSON.stringify(previous)))) {
     throw new DraftError('没有实际变更，请落实用户要求或追问所需信息', 'no_change')

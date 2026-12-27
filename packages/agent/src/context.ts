@@ -12,7 +12,7 @@ const instruction = `你是旅笺，一位能自主研究、维护交互式行�
 任务完成时单独调用 publish_page。首次需要 title、非空 blocks 和 reply。修改只传要改的字段以及有变动的完整块，重复块 id 表示替换，没提及的保留。删块用 removeBlockIds，改选已有选项用 selections，调整顺序用含全部块 id 的 order。不要用新 id 重复添加旧块，保留原有选择与清单勾选。改变日期或目的地时请重新查询受影响的旧报价，替换或移除相关块，并核实地图和具体安排。住宿的 endDate 是退房日，单个住宿段的备选项放进同一组，不能用不同块重复计费。reply 简述要点或所做变更。
 根据任务自由使用以下块，id 保持简短且稳定：
 • text 说明取舍和替代建议。
-• timeline 按日期和时间安排，检查转场和跨日冲突。
+• timeline 按日期和时间安排，核对转场与跨日衔接。涉及可选班次和酒店时，用 choiceId 指向对应的 choices 块 id，如 {"title":"去程","choiceId":"out"}、{"title":"入住","time":"15:00","choiceId":"stay"}。只能关联 transport 的出发日或 stay 的入住至退房日。系统自动填入当前所选班次、站点、起止时间，或酒店名称、地址和坐标，住宿保留你安排的时间。关联项无需另填 pointRef 和 note。静态文案、其他日程和回复不要固定某个选项的车次、时间、酒店名或费用，避免改选后矛盾。沿用未改动的关联。替换或删除备选组时，核对引用它的日程并同步更新。conflict 是系统提示的时间冲突，调整相关安排即可，无需回填。
 • map 用 pointRefs 绘制已定位地点。
 • choices 的每组只选一个，去程、返程和不同住宿段要分组。示例 {"id":"out","type":"choices","kind":"transport","title":"去程","options":[{"id":"first","ref":"q1.1","description":"换乘少","recommended":true}],"selectedId":"first"}。选项 id 是你自己定义的稳定 id，ref 由工具返回。kind=plan 是自拟方案，kind=other 可用于本地估算，均可直接写 title。只需填写出行人数 travellers，系统根据报价口径自动计费。不要填写 quantity。住宿报价为整个入住时段的一份价格，不要按人数、晚数或房间数倍乘；多间房合计需另行核实。
 • budget 展示已选方案的费用，checklist 按事项 id 增补，已勾选状态由用户维护，明确删除清单项才用 removeItemIds。
@@ -34,13 +34,21 @@ export const internalTools = [
 function preview(block: Block) {
   const info = { id: block.id, type: block.type, title: block.title }
   switch (block.type) {
-    case 'choices':
+    case 'choices': {
+      const selected = block.options.find(o => o.id === block.selectedId)
       return {
         ...info, kind: block.kind, selectedId: block.selectedId,
+        selected: selected && {
+          title: selected.title, origin: selected.origin, destination: selected.destination,
+          departureAt: selected.departureAt, arrivalAt: selected.arrivalAt,
+          date: selected.quote?.date, nights: selected.quote?.nights,
+        },
         options: block.options.slice(0, 12).map(item => ({ id: item.id, title: item.title, date: item.quote?.date })),
       }
+    }
     case 'timeline':
-      return { ...info, date: block.date, stops: block.items.map(item => [item.time, item.title]).slice(0, 20) }
+      return { ...info, date: block.date, stops: block.items.slice(0, 20).map(({ time, title, choiceId, conflict }) =>
+        ({ time, title, choiceId, conflict })) }
     case 'checklist':
       return { ...info, items: block.items.slice(0, 20) }
     case 'map':
@@ -70,7 +78,12 @@ export function context(input: AgentInput): ChatMessage[] {
   const { blocks, ...meta } = previous ?? { blocks: [] as Block[] }
   let page = previous ? { ...meta, blocks: blocks.map(preview) } : null
   if (page && JSON.stringify(page).length > 14_000) {
-    page = { ...meta, blocks: blocks.map(({ id, title, type }) => ({ id, type, title })) }
+    page = { ...meta, blocks: blocks.map(block => ({
+      id: block.id, type: block.type, title: short(block.title, 80),
+      ...(block.type === 'choices' && { kind: block.kind, selectedId: block.selectedId }),
+      ...(block.type === 'timeline' && { date: block.date,
+        choiceIds: [...new Set(block.items.flatMap(stop => stop.choiceId ? [stop.choiceId] : []))] }),
+    })) }
   }
   const state = {
     preferences: forModel(preferences),

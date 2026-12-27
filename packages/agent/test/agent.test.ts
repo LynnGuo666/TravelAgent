@@ -253,6 +253,26 @@ describe('旅行专家', () => {
     expect(result.page).toMatchObject({ startDate: patch.startDate, blocks: [previous.blocks[0]] })
   })
 
+  it('移除仍被日程引用的交通时，模型可以根据校验提示同时修订受影响的日程', async () => {
+    const previous: Page = { ...trip, blocks: [
+      { id: 'rail', type: 'choices', kind: 'transport', title: '去程',
+        options: [{ id: 'A', title: 'G1', departureAt: day + 'T10:00:00' }], selectedId: 'A' },
+      { id: 'first', type: 'timeline', title: '第一天', date: day, items: [
+        { choiceId: 'rail', title: 'G1' }, { title: '游湖' },
+      ] },
+    ] }
+    const patch = { reply: '去程改为自行安排', removeBlockIds: ['rail'] }
+    const model = script(publish(patch), messages => {
+      expect(last(messages)).toMatchObject({ ok: false, issues: [expect.stringContaining('items.0.choiceId')] })
+      return publish({ ...patch, blocks: [
+        { id: 'first', type: 'timeline', title: '第一天', date: day, items: [{ title: '游湖' }] },
+      ] })
+    })
+    const result = await createAgent({ model })(input({ previous, message: '去程我自己订，请去掉高铁安排' }))
+    expect(result.page!.blocks).toMatchObject([{ id: 'first', items: [{ title: '游湖' }] }])
+    expect(previous.blocks).toHaveLength(2)
+  })
+
   it('禁止手填供应商报价、伪造引用或在正文偷偷报价', async () => {
     const model = script(
       publish({ ...trip, reply: '完成', blocks: [stayBlock] }),
