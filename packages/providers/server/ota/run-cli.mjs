@@ -3,6 +3,7 @@ import { otaBinDir, otaInstalled } from '../providers/local.mjs';
 import { parseMcpResponse } from '../mcp-response.mjs';
 import { recordUsage } from '../providers/usage.mjs';
 import { assertQuota } from '../quota.mjs';
+import { flyaiFlightInput } from '../../deploy/ota-mcp/flyai-options.mjs';
 
 const endpoint = () => process.env.TRAVEL_OTA_MCP_URL;
 
@@ -34,7 +35,8 @@ function option(args, name) {
 function mapCliCall(binary, args) {
   if (binary === 'flyai') {
     if (args[0] === 'search-poi') return ['flyai_search_poi', { city: option(args, '--city-name'), keyword: option(args, '--keyword') }];
-    if (args[0] === 'search-flight' || args[0] === 'search-train') return [args[0] === 'search-flight' ? 'flyai_search_flight' : 'flyai_search_train',
+    if (args[0] === 'search-flight') return ['flyai_search_flight', flyaiFlightInput(args)];
+    if (args[0] === 'search-train') return ['flyai_search_train',
       { origin: option(args, '--origin'), destination: option(args, '--destination'), date: option(args, '--dep-date') }];
   }
   if (binary === 'tuniu' && args[0] === 'call') {

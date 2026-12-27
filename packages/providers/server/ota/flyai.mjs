@@ -1,6 +1,7 @@
 import { runCli } from './run-cli.mjs';
 import { isoLocal, price } from './normalize.mjs';
 import { parseCoordinate, parseCoordinateSystem } from '../providers/coordinates.mjs';
+import { flyaiFlightArgs } from '../../deploy/ota-mcp/flyai-options.mjs';
 
 export function unwrapFlyai(payload) {
   if (payload?.status !== 0) throw new Error(`飞猪查询失败：${String(payload?.message || '未知错误').slice(0, 100)}`);
@@ -69,9 +70,12 @@ export function normalizeFlyaiAttractions(rows, batchSystem) {
   });
 }
 
-export async function searchFlyai(kind, origin, destination, date, runner = runCli) {
+export async function searchFlyai(kind, origin, destination, date, runner = runCli, filters = {}) {
   const command = kind === 'train' ? 'search-train' : 'search-flight';
-  const payload = await runner('flyai', [command, '--origin', origin, '--destination', destination, '--dep-date', date, '--sort-type', '3']);
+  const options = kind === 'flight' ? flyaiFlightArgs(filters) : ['--sort-type', '3'];
+  const payload = await runner('flyai', [command, '--origin', origin, '--destination', destination, '--dep-date', date, ...options]);
+  if (kind === 'flight' && payload?.status === 1 && payload.data === null
+    && payload.message === '机票：本次查询范围内暂无票源') return [];
   return normalizeFlyaiTransport(unwrapFlyai(payload), kind);
 }
 
