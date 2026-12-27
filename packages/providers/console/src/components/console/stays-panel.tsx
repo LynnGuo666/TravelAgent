@@ -15,6 +15,17 @@ import { callTool, priceText, type CallResponse } from '@/lib/api';
 import { isoDate } from '@/lib/api';
 
 
+function stayTotal(hotel: Record<string, unknown> | null, request: CallResponse['args']) {
+  const price = hotel?.totalPrice;
+  if (hotel?.priceComplete === true && typeof price === 'number' && Number.isFinite(price) && price >= 0 &&
+    typeof hotel.currency === 'string' && /^[A-Z]{3}$/.test(hotel.currency) &&
+    typeof hotel.checkInDate === 'string' && hotel.checkInDate === request.checkInDate &&
+    Number.isInteger(hotel.stayNights) && hotel.stayNights === request.stayNights) {
+    return priceText(price, hotel.currency);
+  }
+  return '总价待核';
+}
+
 export function StaysPanel() {
   const [form, setForm] = useState({
     city: '深圳',
@@ -139,8 +150,8 @@ export function StaysPanel() {
                   <TableRow>
                     <TableHead>酒店</TableHead>
                     <TableHead>星级</TableHead>
-                    <TableHead>每晚均价</TableHead>
-                    <TableHead>{result.json.query?.stayNights} 晚总价</TableHead>
+                    <TableHead>每晚参考价</TableHead>
+                    <TableHead>{String(result.args.stayNights)} 晚总价</TableHead>
                     <TableHead>说明</TableHead>
                     <TableHead>地址</TableHead>
                     <TableHead />
@@ -155,7 +166,7 @@ export function StaysPanel() {
                         <span>{priceText(hotel?.nightlyPrice, hotel?.currency)}</span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-xs">
-                        <span className="font-medium">{priceText(hotel?.totalPrice, hotel?.currency)}</span>
+                        <span className="font-medium">{stayTotal(hotel, result.args)}</span>
                         {hotel?.hasPrice === false ? (
                           <Badge variant="warning" className="ml-1">
                             无价

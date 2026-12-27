@@ -78,7 +78,7 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
     mismatch ? '查询日期 ' + requested + '，价格对应 ' + pricedFor + '，不可视为当日报价' : '',
     kind === 'stay' && !complete ? '全程总价待核实' : '',
     kind === 'stay' ? '按一份住宿报价计算，多间房合计待核实' : '',
-    nightly !== null && currency ? '每晚均价 ' + nightly + ' ' + currency : '',
+    nightly !== null && currency ? '每晚参考价 ' + nightly + ' ' + currency : '',
     short(row.priceBasis), short(row.priceNote),
     ...stringList(row.warnings),
   ].filter(Boolean).join(' · ')

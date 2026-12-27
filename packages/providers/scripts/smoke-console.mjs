@@ -8,8 +8,13 @@ import { createServer } from '../deploy/travel-data-mcp/server.mjs';
 const server = createServer();
 const sample = {
   travel_search_stays: {
-    ok: true, configured: true, count: 1, pricedCount: 1, query: { stayNights: 2, budget: null, size: 5 },
-    hotels: [{ id: 'sample', name: '示例酒店', nightlyPrice: 108.5, totalPrice: 217, currency: 'CNY', priceBasis: '2 晚总价' }],
+    ok: true, configured: true, count: 2, pricedCount: 1, query: { checkInDate: '2027-01-05', stayNights: 2, budget: null, size: 5 },
+    hotels: [
+      { id: 'sample', name: '示例酒店', checkInDate: '2027-01-05', stayNights: 2, priceComplete: true,
+        nightlyPrice: 108.5, totalPrice: 217, currency: 'CNY', priceBasis: '2 晚总价' },
+      { id: 'wrong-day', name: '日期不符', checkInDate: '2027-01-07', stayNights: 2, priceComplete: true,
+        nightlyPrice: 150, totalPrice: 300, currency: 'CNY' },
+    ],
   },
   travel_search_attractions: {
     ok: true, count: 1, pricedCount: 1,
@@ -46,12 +51,15 @@ try {
   const submit = () => page.getByRole('button', { name: '运行', exact: true }).click();
   const text = value => page.getByText(value, { exact: true }).first().waitFor();
   await tab('酒店');
+  await page.locator('#checkInDate').fill('2027-01-05');
   await page.locator('#stayNights').fill('2');
   await submit();
-  await text('每晚均价');
+  await text('每晚参考价');
   await text('CNY 108.5');
   await text('2 晚总价');
   await text('CNY 217');
+  await text('总价待核');
+  assert.equal(await page.getByText('CNY 300', { exact: true }).count(), 0);
   await page.setViewportSize({ width: 390, height: 844 });
   await tab('门票');
   await submit();

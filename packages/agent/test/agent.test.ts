@@ -145,13 +145,13 @@ describe('旅行专家', () => {
     expect(result.page!.blocks[0]).toMatchObject({ options: [{ subtitle: expect.stringContaining('一等座') }] })
   })
 
-  it('旧网关错误地将每晚均价写入 totalPrice 时，不展示成多晚总价', async () => {
+  it('旧网关错误地将每晚参考价写入 totalPrice 时，不展示成多晚总价', async () => {
     const execute: Tool['execute'] = async () => ({
       hotels: [{ ...hotel, totalPrice: 587, nightlyPrice: 587, priceComplete: undefined }],
     })
     const model = script(call(stay.name, args), messages => {
       expect(last(messages).groups[0].sample[0]).toMatchObject({
-        status: 'unverified', amount: null, note: expect.stringContaining('每晚均价 587 CNY'),
+        status: 'unverified', amount: null, note: expect.stringContaining('每晚参考价 587 CNY'),
       })
       return publish({ ...trip, reply: '酒店价格待核实', blocks: [stayBlock] })
     })
