@@ -44,7 +44,7 @@
 }
 .tj-section {
   position: relative;
-  padding-block: clamp(24px, 4cqi, 38px);
+  padding-block: clamp(20px, 3cqi, 29px);
   scroll-margin-top: 84px;
 }
 .tj-section + .tj-section { border-top: 1px solid var(--tj-line); }
@@ -65,6 +65,17 @@
 }
 .tj-warning svg { margin-top: 2px; }
 .tj-warning li + li { margin-top: 6px; }
+.tj-reminders { gap: 8px; padding: 9px 12px; margin-top: 12px; }
+.tj-reminders details { flex: 1; }
+.tj-reminders summary, .tj-budget-details summary {
+  display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer;
+}
+.tj-reminders summary::-webkit-details-marker, .tj-budget-details summary::-webkit-details-marker { display: none; }
+.tj-reminders summary > span:last-child { display: flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; }
+.tj-reminders summary svg { margin: 0; }
+.tj-reminders ul { margin-top: 6px; }
+.tj-reminders [open] svg, .tj-budget-details[open] svg { transform: rotate(180deg); }
+.tj-budget-details summary { color: var(--tj-pine); font-size: 14px; min-height: 38px; width: fit-content; }
 .tj-note, .tj-subtitle {
   display: block;
   margin: 4px 0 0;
@@ -245,6 +256,8 @@
   .tj-page * { transition: none !important; }
 }
 @media print {
+  .tj-reminders details::details-content, .tj-budget-details::details-content { content-visibility: visible; }
+  .tj-reminders summary > span:last-child, .tj-budget-details summary svg { display: none; }
   .tj-option, .tj-stop, .tj-map, .tj-budget-row { break-inside: avoid; }
   .tj-heading { break-after: avoid; }
   .tj-map .tj-map-actions, .tj-locate, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }

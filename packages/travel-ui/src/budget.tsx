@@ -1,4 +1,5 @@
 import { calculateBudget, type Page } from "@travel/domain"
+import { ChevronDown } from "lucide-react"
 import { basisText, money, quoteBasis, quoteStatus } from "./format.js"
 
 export function Budget({ page, note }: { page: Page; note?: string }) {
@@ -15,7 +16,8 @@ export function Budget({ page, note }: { page: Page; note?: string }) {
               {quote.amount != null && total != null && (
                 <span>{quote.basis === "stay" && quantity === 1
                   ? quoteBasis(quote)
-                  : money(quote.amount, quote.currency) + " × " + quantity + " " + basisText[quote.basis]}</span>
+                  : (quantity === 1 ? "" : money(quote.amount, quote.currency) + " × ") +
+                    quantity + " " + basisText[quote.basis]}</span>
               )}
             </dt>
             <dd>
@@ -44,8 +46,13 @@ export function Budget({ page, note }: { page: Page; note?: string }) {
       </div>
       {!!excluded.length && <p className="tj-budget-note">起价、待核实的报价和缺少晚数的每晚价格均未计入。</p>}
       {!!missing.length && <p className="tj-budget-note">{missing.join("、")}尚未选择或缺少报价。</p>}
-      {!!totals.length && <p className="tj-budget-note">按当前选择分币种核算，实际费用以预订时为准。</p>}
-      {note && <p className="tj-note">{note}</p>}
+      {!!totals.length && <p className="tj-budget-note">实际费用以预订时为准。</p>}
+      {note && (
+        <details className="tj-budget-details">
+          <summary>费用说明 <ChevronDown size={14} aria-hidden /></summary>
+          <p className="tj-note">{note}</p>
+        </details>
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { Button, Card, Chip } from "@heroui/react"
 import type { Block, Option, Quote } from "@travel/domain"
 import { ArrowRight, Check, ChevronDown, ExternalLink, MapPin } from "lucide-react"
 import { useId, useState } from "react"
-import { departure, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
+import { departure, hasDayLabel, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
 import type { Actions } from "./page.js"
 import { LocationLink } from "./location.js"
 import { ChoiceConflicts, type Conflict } from "./timeline.js"
@@ -96,6 +96,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   // disclosure is separate so checking a fare never changes the chosen option.
   const foldNote = complete || (quote?.status === "starting" && !!quote.date && !!quote.visitDate)
   const details = foldNote || !!option.description || !!href
+  const dayInHeading = !!(route.day && details && hasDayLabel(block.title, route.day))
   const subtitle = option.subtitle !== option.title ? option.subtitle : undefined
   const fare = block.kind === "transport" && details && subtitle
   const fareId = useId()
@@ -113,7 +114,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
             {option.recommended && <Chip as="span" size="sm" color="secondary" variant="flat"
               classNames={{ base: "tj-rec", content: "tj-rec-label" }}>推荐</Chip>}
             {option.tags?.map((tag, i) => <small key={i}>{tag}</small>)}
-            {route.day && <small>{route.day}</small>}
+            {route.day && !dayInHeading && <small>{route.day}</small>}
           </span>
           {hasPrice && <Amount quote={quote} />}
           <Times option={option} route={route} />
@@ -137,6 +138,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
                 </span>
               </summary>
               <div className="tj-offer-detail">
+                {dayInHeading && <time className="tj-evidence" dateTime={route.day}>出发日 {route.day}</time>}
                 {option.description && <p className="tj-note">{option.description}</p>}
                 {quote && <>
                   <QuoteSource quote={quote} />

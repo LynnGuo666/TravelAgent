@@ -1,5 +1,5 @@
 import { resolveTimeline, type Page } from "@travel/domain"
-import { ArrowRight, Link2, TriangleAlert } from "lucide-react"
+import { ArrowRight, ExternalLink, Link2, MapPin, TriangleAlert } from "lucide-react"
 import { LocationLink } from "./location.js"
 
 type Target = { anchor: string; label: string }
@@ -65,11 +65,19 @@ export function Timeline({ stops }: { stops: Stop[] }) {
             {item.note && <p className="tj-note">{item.note}</p>}
             {(item.point || item.target) && (
               <div className="tj-stop-links">
-                {item.point && <LocationLink point={item.point} from="日程" />}
+                {item.point && (
+                  <LocationLink point={item.point} from="日程">
+                    {item.title.includes(item.point.name) ? <>
+                      <MapPin size={13} aria-hidden />
+                      {item.point.coordinateSystem ? "位置" : "大致位置"}
+                      <ExternalLink size={12} aria-hidden />
+                    </> : undefined}
+                  </LocationLink>
+                )}
                 {item.target && (
-                  <a className="tj-related" href={"#" + item.target.anchor}>
-                    <Link2 size={14} aria-hidden />随所选{item.target.label}更新
-                    <span className="tj-sr">，查看{item.target.label}选项</span>
+                  <a className="tj-related" href={"#" + item.target.anchor}
+                    aria-label={`随所选${item.target.label}更新，查看${item.target.label}选项`}>
+                    <Link2 size={14} aria-hidden />所选{item.target.label}
                   </a>
                 )}
               </div>

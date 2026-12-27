@@ -63,3 +63,13 @@ export function dateLabel(iso: string) {
     timeZone: "UTC", month: "long", day: "numeric", weekday: "short",
   }).format(date)
 }
+
+/** Omit a second label only when the title contains this exact calendar day. */
+export function hasDayLabel(title: string, iso: string) {
+  const compact = title.replace(/\s+/g, "")
+  if (compact.includes(iso)) return true
+  const [year, month, day] = iso.split("-").map(Number)
+  const matches = [...compact.matchAll(/(?<!\d)(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日/g)]
+  return matches.length === 1 && (!matches[0][1] || Number(matches[0][1]) === year) &&
+    Number(matches[0][2]) === month && Number(matches[0][3]) === day
+}

@@ -1,13 +1,13 @@
 import type { Action, Block, Page } from "@travel/domain"
 import { Checkbox } from "@heroui/react"
 import {
-  BedDouble, ClipboardList, Compass, Files, ListChecks, Map,
+  BedDouble, ChevronDown, ClipboardList, Compass, Files, ListChecks, Map,
   NotebookText, Route, Ticket, TriangleAlert, Wallet,
 } from "lucide-react"
 import { useContext, useId } from "react"
 import { Budget } from "./budget.js"
 import { Choices } from "./choices.js"
-import { dateLabel } from "./format.js"
+import { dateLabel, hasDayLabel } from "./format.js"
 import { MapLinks, useMapLinks } from "./location.js"
 import { RouteMap } from "./route-map.js"
 import { scheduleLinks, Timeline } from "./timeline.js"
@@ -61,7 +61,7 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
       <div className="tj-heading">
         <Icon size={19} aria-hidden />
         <h2 id={labelledBy}>{block.title}</h2>
-        {block.type === "timeline" && block.date && (
+        {block.type === "timeline" && block.date && !hasDayLabel(block.title, block.date) && (
           <time dateTime={block.date} title={block.date}>{dateLabel(block.date)}</time>
         )}
         {block.type === "checklist" && (
@@ -99,9 +99,17 @@ export function TravelPage({ className, ...props }: TravelPageProps) {
   return (
     <div className={["tj-page", className].filter(Boolean).join(" ")}>
       {!!page.warnings?.length && (
-        <aside className="tj-warning" aria-label="行程提醒">
+        <aside className="tj-warning tj-reminders" aria-label="行程提醒">
           <TriangleAlert size={17} aria-hidden />
-          <ul>{page.warnings.map((message, i) => <li key={i}>{message}</li>)}</ul>
+          {page.warnings.length === 1 ? <p>{page.warnings[0]}</p> : (
+            <details>
+              <summary>
+                <span>{page.warnings[0]}</span>
+                <span>另 {page.warnings.length - 1} 条 <ChevronDown size={14} aria-hidden /></span>
+              </summary>
+              <ul>{page.warnings.slice(1).map((message, i) => <li key={i}>{message}</li>)}</ul>
+            </details>
+          )}
         </aside>
       )}
       <MapLinks.Provider value={links}>
