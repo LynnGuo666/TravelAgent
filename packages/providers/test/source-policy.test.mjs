@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createProviders } from '../index.mjs';
 import { resolvePolicy } from '../server/source-policy.mjs';
 import { searchTransport } from '../server/mcp-data/transport.mjs';
 import { searchAttractions } from '../server/mcp-data/attractions.mjs';
@@ -158,4 +159,48 @@ test('公交或途经点缺少受支持的地图来源时不会偷偷启用高�
   await assert.rejects(handlers.travel_map_directions({ ...route, waypoints: [route.origin] }), /没有已启用/);
   const onlyMapKit = createMapHandlers({ mapkit: { available: () => true } }, resolvePolicy(settings(['amap', 'osm'])));
   await assert.rejects(onlyMapKit.travel_map_directions({ ...route, mode: 'transit' }), /没有已启用/);
+});
+
+test('工具集隔离策略和提示，模型参数或宿主修改原配置均不能恢复已禁用的单来源查询', async () => {
+  const policy = settings(['trip', 'dida', 'flyai', 'amap']);
+  const local = createProviders({ baseUrl: null, policy });
+  const byName = name => local.find(tool => tool.name === name);
+  policy.disabled.length = 0;
+  for (const name of ['travel_trip_discover', 'travel_trip_search', 'travel_search_stays', 'travel_search_places']) {
+    const tool = byName(name);
+    assert.match(tool.description, /已禁用/);
+    const result = await tool.execute({ policy: settings(), disabled: [], provider: 'auto' });
+    assert.equal(result.ok, false);
+    assert.equal(result.available, false);
+    assert.match(result.warnings[0], /已禁用.*不能据此判断/);
+    assert.ok(Number.isFinite(Date.parse(result.queriedAt)));
+  }
+  const scope = byName('travel_map_geocode');
+  assert.deepEqual(scope.inputSchema.properties.provider.enum, ['auto', 'mapkit', 'osm']);
+  scope.inputSchema.properties.provider.enum.push('amap');
+  await assert.rejects(scope.execute({ address: '杭州', provider: 'amap', policy: settings() }), /已禁用/);
+  assert.deepEqual(byName('travel_search_transport').inputSchema.properties.sources.items.enum, ['rail12306', 'tuniu', 'duffel']);
+  const isolated = createProviders({ baseUrl: null });
+  assert.ok(isolated.find(t => t.name === 'travel_search_transport').inputSchema.properties.sources.items.enum.includes('flyai'));
+  assert.doesNotMatch(isolated.find(t => t.name === 'travel_trip_discover').description, /已禁用/);
+});
+
+test('在公共接口禁用全部来源时模型强制指定也不会触发任何请求或报告无库存', async () => {
+  const policy = settings(['flyai', 'tuniu', 'rail12306', 'duffel', 'dida', 'mapkit', 'amap', 'osm', 'trip']);
+  const local = createProviders({ baseUrl: null, policy });
+  const byName = name => local.find(tool => tool.name === name);
+  const offers = await byName('travel_search_transport').execute({ ...request, sources: ['rail12306', 'duffel'], policy: settings() });
+  assert.equal(offers.ok, false);
+  assert.deepEqual(offers.timings, {});
+  assert.match(offers.warnings.join(' '), /不能推断为无票/);
+  const tickets = await byName('travel_search_attractions').execute({ ...attraction, priorities: { attractions: ['flyai'] } });
+  assert.equal(tickets.ok, false);
+  await assert.rejects(byName('travel_map_directions').execute(route), /没有已启用/);
+});
+
+test('远程网关不执行自定义策略，默认值仍可连接', () => {
+  const remote = policy => createProviders({ baseUrl: 'https://gateway.example.invalid', policy });
+  assert.equal(remote(settings()).length, 10);
+  assert.throws(() => remote(settings(['trip'])), /远程.*不支持自定义来源策略/);
+  assert.throws(() => remote(settings([], { attractions: ['tuniu', 'flyai'] })), /远程.*不支持自定义来源策略/);
 });

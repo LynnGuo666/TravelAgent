@@ -1,4 +1,5 @@
-import { tools, callLocalTool } from './server/tools.mjs';
+import { tools, callLocalTool, createLocalCaller, describeTool } from './server/tools.mjs';
+import { resolvePolicy } from './server/source-policy.mjs';
 import { withSignal } from './server/providers/http-client.mjs';
 import { parseMcpResponse } from './server/mcp-response.mjs';
 
@@ -17,18 +18,21 @@ async function callGateway(url, name, args, signal, token) {
   return value;
 }
 
-export function createProviders({ baseUrl = process.env.TRAVEL_MCP_BASE, credentials = {},
+export function createProviders({ baseUrl = process.env.TRAVEL_MCP_BASE, credentials = {}, policy,
   gatewayToken = process.env.TRAVEL_MCP_TOKEN, timeoutMs = 90000 } = {}) {
+  const activePolicy = resolvePolicy(policy);
   const endpoint = baseUrl ? new URL(baseUrl) : null;
+  if (endpoint && activePolicy) throw new Error('远程旅行数据网关不支持自定义来源策略，请改用本地工具集');
+  const executeLocal = activePolicy ? createLocalCaller(activePolicy) : callLocalTool;
   if (endpoint && !endpoint.pathname.endsWith('/mcp')) endpoint.pathname = endpoint.pathname.replace(/\/$/, '') + '/mcp';
   return tools.map(definition => ({
-    ...definition,
+    ...describeTool(definition, activePolicy),
     async execute(args, signal) {
       const timeout = AbortSignal.timeout(timeoutMs);
       const current = signal ? AbortSignal.any([signal, timeout]) : timeout;
       return withSignal(current, () => endpoint
         ? callGateway(endpoint, definition.name, args, current, gatewayToken)
-        : callLocalTool(definition.name, args, credentials));
+        : executeLocal(definition.name, args, credentials));
     },
   }));
 }

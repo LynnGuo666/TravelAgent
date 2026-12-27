@@ -23,11 +23,35 @@ const result = await transport.execute({
 - 本地默认从宿主进程读环境变量，可传 `createProviders({ credentials: { tuniu, dida, flyai, amap, duffel } })` 为本次工具集覆盖。传 `baseUrl: null` 强制本地执行。默认超时 90 秒，可传 `timeoutMs` 覆盖。
 - 设置 `TRAVEL_MCP_BASE` 或传 `baseUrl` 切换到可信 HTTP 网关，路径可包含末尾的 `/mcp`。客户端使用 `TRAVEL_MCP_TOKEN` 或 `gatewayToken`，供应商凭据留在网关。客户端拒绝缺少 `queriedAt` 的旧查询响应。
 
+### 应用端来源策略
+
+由宿主为每次任务创建独立工具集。使用 `@travel/domain` 的 `SourcePolicy`，每组保留完整排序，禁用项统一放进 `disabled`。下面的示例关闭 Trip.com 和飞猪，火车先查途牛，必要时再查 12306。
+
+```js
+const tools = createProviders({
+  baseUrl: null,
+  policy: {
+    disabled: ['trip', 'flyai'],
+    priorities: {
+      trains: ['tuniu', 'rail12306', 'flyai'],
+      flights: ['flyai', 'tuniu', 'duffel'],
+      attractions: ['flyai', 'tuniu'],
+      map: ['amap', 'mapkit', 'osm'],
+    },
+  },
+})
+```
+
+- 可禁用上述各组中的来源，以及酒店 `dida` 和独立的 `trip`。禁用飞猪也会停用其 POI 搜索。禁用来源在发起请求前被排除，不能用工具参数重新启用。
+- 未改动的组保留默认行为。自定义的火车组按启用且已配置的顺序逐个查询，仅为失败、直达不完整或没有匹配结果的方向回退。显式指定 `sources` 时，只在指定范围内比价。航班、门票按来源顺序展示，明确指定交通排序时仍以该字段为准。Duffel 仍须单独启用并显式指定。
+- 地图自动回退仅尝试支持本次查询的启用来源。路线含途经点时仅高德支持，不能省略途经点后用其他来源替代。单独指定已禁用地图来源会返回错误。
+- `TRAVEL_MCP_BASE` 或 `baseUrl` 指定的远程聚合网关无法保证遵守应用端策略。传入自定义策略会在创建工具集时抛错，不会发送查询。可省略策略、保留全部默认值，或传 `baseUrl: null` 在本机执行自定义策略。
+
 ## 数据与报价
 
 | 工具 | 使用须知 |
 | --- | --- |
-| `travel_search_transport` | 火车优先使用 12306，失败时回退 OTA。显式传 `sources` 可按来源交叉查询。未指定返程日期及天数时按单程处理。按出发日切换车次命名规则。按币种分别比较，仅将 `priceComplete: true` 的完整价格计入合计。 |
+| `travel_search_transport` | 默认优先使用 12306 查询火车，失败时回退 OTA。显式传 `sources` 可按来源交叉查询。未指定返程日期及天数时按单程处理。按出发日切换车次命名规则。按币种分别比较，仅将 `priceComplete: true` 的完整价格计入合计。 |
 | `travel_search_stays` | 道旅返回的 `nightlyPrice` 是每晚均价，`totalPrice` 是全程总价。入住日期、晚数、金额和币种无法核实时保留原始线索，避免把每晚均价当作总价。 |
 | `travel_search_attractions` | 区分请求日期 `requestedDate` 和实际起价日期 `priceDate`。标记 `startingPrice` 或 `priceComplete: false` 的价格需要另行核实。 |
 | `travel_search_places` | 飞猪 POI 搜索，按供应商返回提供名称、地址和票务信息。 |
