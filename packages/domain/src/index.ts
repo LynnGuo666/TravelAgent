@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resolveRoute } from './map.js'
 import { checkLink, resolveTimeline } from './timeline.js'
 export { resolveTimeline } from './timeline.js'
 
@@ -51,7 +52,15 @@ export type Option = z.infer<typeof OptionSchema>
 const base = { id, title: label }
 export const BlockSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('text'), text: note }),
-  z.object({ ...base, type: z.literal('map'), points: z.array(PointSchema).min(1).max(150) }),
+  z.object({
+    ...base,
+    type: z.literal('map'),
+    points: z.array(PointSchema.extend({ choiceId: id.optional() })).max(150),
+    unlocated: z
+      .array(z.object({ choiceId: id, index: z.number().int().min(0).max(149) }))
+      .max(150)
+      .optional(),
+  }),
   z.object({
     ...base,
     type: z.literal('timeline'),
@@ -111,6 +120,18 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
     const path = ['blocks', index]
     if (ids.has(block.id)) fail([...path, 'id'], '行程块 ID 重复')
     ids.add(block.id)
+    if (block.type === 'map') {
+      const count = block.points.length + (block.unlocated?.length ?? 0)
+      if (!count || count > 150) fail([...path, 'points'], '地图应包含 1 到 150 个地点')
+      for (const slot of [...block.points, ...(block.unlocated ?? [])]) {
+        if (
+          slot.choiceId &&
+          !page.blocks.some((b) => b.id === slot.choiceId && b.type === 'choices' && b.kind === 'stay')
+        ) {
+          fail([...path, 'points'], '关联住宿已移除，请更新相关地图或移除失效的地图块')
+        }
+      }
+    }
     if (block.type === 'timeline') {
       block.items.forEach((item, i) => {
         if (!item.choiceId) return
@@ -130,7 +151,8 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
 })
 export function validatePage(page: unknown): Page {
   const parsed = PageSchema.parse(page)
-  for (const block of parsed.blocks) {
+  for (const [index, block] of parsed.blocks.entries()) {
+    if (block.type === 'map') parsed.blocks[index] = resolveRoute(parsed, block)
     if (block.type === 'timeline') block.items = resolveTimeline(parsed, block)
   }
   return parsed

@@ -69,7 +69,14 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
       </div>
       {block.type === "text" && <p className="tj-prose">{block.text}</p>}
       {block.type === "timeline" && <Timeline stops={schedule.timelines.get(block.id) ?? []} />}
-      {block.type === "map" && <RouteMap points={block.points} label={block.title} />}
+      {block.type === "map" && (
+        <>
+          {!!block.points.length && <RouteMap points={block.points} label={block.title} />}
+          {!!block.unlocated?.length && (
+            <p role="status" className="tj-note">所选住宿缺少坐标，地图已隐藏相应位置。请按住宿地址核对。</p>
+          )}
+        </>
+      )}
       {block.type === "checklist" && <Checklist block={block} onAction={onAction} disabled={disabled} />}
       {block.type === "choices" && (
         <Choices block={block} labelledBy={labelledBy} onAction={onAction} disabled={disabled}
