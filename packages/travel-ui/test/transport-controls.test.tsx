@@ -105,7 +105,7 @@ const connection: Option = {
 
 it("中转站在折叠时可见，航段详情区分当地起飞、到达和跨天", () => {
   const html = preview([connection])
-  expect(html).toMatch(/经首都.*<details.*航段详情.*<ol.*各航段当地时间/)
+  expect(html).toMatch(/北京首都中转 · 390 分钟.*<details.*航段详情.*<ol.*各航段当地时间/)
   expect(html).toMatch(/CA101.*起飞 2027-01-08 <b>12:40.*到达 2027-01-08 <b>14:40.*首都 PEK T3/)
   expect(html).toMatch(/CA201.*起飞 2027-01-08 <b>21:10.*到达 2027-01-09 <b>00:25/)
   expect(html).not.toMatch(/经停或换乘|换机场|联程|分开出票/)
@@ -123,7 +123,7 @@ it("分开出票明确标示换机场，每段按独立来源和核价状态显�
       ? { ...segment, quote: { ...quote, amount: 400, status: "quoted" } }
       : { ...segment, origin: "大兴", departureCode: "PKX", quote: { ...quote, amount: 600, source: "乙", note: "未含税" } }),
   }])
-  expect(html).toMatch(/经首都 → 大兴（换机场）.*分开出票.*<details/)
+  expect(html).toMatch(/北京首都 → 大兴（换机场） · 390 分钟.*分开出票.*<details/)
   expect(html.match(/分开出票/g)).toHaveLength(1)
   expect(html).toContain("合计待核实")
   expect(html).not.toContain("¥1,000")
