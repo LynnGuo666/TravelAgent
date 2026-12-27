@@ -24,3 +24,5 @@
 | `travel_restore_version` | 传 `tripId`、当前 `revision` 和 `targetRevision`，恢复时生成新版本。 |
 
 任务处于 `needs_input` 时把 `reply` 转给本人，收到补充后调用 `travel_revise_trip`。创建或追问超时时仅复用相同请求体和幂等键进行重试。409 表示版本冲突或有进行中的任务，应先查询当前行程。
+
+只查差旅也可创建任务。例如给 `travel_create_task` 传 `{"message":"下周二杭州到上海当天往返，只查直达二等座，去程十点前到站，回程十八点后出发。"}`。收到结果后，用 `travel_revise_trip` 在同一页提出「保留去程，返程改到八点后」。调用方如只需要供应商数据，可直接使用[查询 MCP](../../packages/providers/README.md)。

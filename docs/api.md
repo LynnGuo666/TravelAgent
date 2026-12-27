@@ -20,6 +20,16 @@ curl --fail-with-body -sS "${TRAVEL_API_URL:-http://127.0.0.1:4180}/v1/tasks" \
   --data '{"message":"下周从上海去杭州两天，喜欢散步，给我火车和酒店备选。"}'
 ```
 
+## 单查差旅
+
+同一个任务接口支持查机票、火车票、空铁对比和修改往返方案。网页入口 `/?mode=flight`、`/?mode=train`、`/?mode=transport` 将范围写进首条消息。调用 API 时直接传自然语言即可，无需额外的模式参数。
+
+```json
+{"message":"只比较机票和火车票。下周二上海到北京出差，下午三点前到机场或车站。给直飞和直达高铁二等座各两班。"}
+```
+
+票价卡在 `page.blocks` 中对应 `type: "choices"` 且 `kind: "transport"` 的区段。可选字段 `transportMode` 为 `train` 或 `flight`，`durationMinutes` 为耗时，`transportLeg` 保存能核实的出发和到达城市。单程同日同向的空铁方案互斥，同一组只计所选项。往返分组计价。最晚到达指机场或车站当地时间，接驳到会议地点须另算。需要变更时在原行程的消息接口指定保留和修改的部分。
+
 ## 身份和数据范围
 
 - **服务端** 采用 `Authorization: Bearer <TRAVEL_API_KEY>`。可加 `X-Travel-User` 标识隔离用户，默认 `default`。只能由受信服务从已验证身份生成。该密钥能指定其他用户，不能交给浏览器、终端用户或模型。
@@ -71,7 +81,7 @@ curl --fail-with-body -sS "${TRAVEL_API_URL:-http://127.0.0.1:4180}/v1/tasks" \
 | POST `/v1/admin/session` | `{key}` | `{ok:true}` 并设置会话 |
 | GET `/v1/admin` | — | [AdminOverview](../packages/domain/src/admin.ts)，含来源、策略版本、汇总统计及近期任务状态 |
 | PUT `/v1/admin/sources` | `{revision,policy,credentials?}` | 更新后的 AdminOverview |
-| POST `/v1/admin/diagnostics` | `{}` | `{ok,lines}`，每项分别报告状态 |
+| POST `/v1/admin/diagnostics` | `{}` 或 `{"extended":true}` | `{ok,lines}`，默认 6 项，扩展 12 项，分别报告状态 |
 | DELETE `/v1/admin/session` | — | 清除会话 |
 
 更新时先读出 `revision` 和完整的 `policy`，保留各优先级组的所有成员，通过 `disabled` 表示停用。请求携带的版本过期会收到 409。可选的 `credentials` 只含需要更改的键，支持 `dida`、`flyai`、`tuniu`、`amap`、`duffel`。值设为 `null` 可移除数据库中的覆盖值，恢复从环境读取。返回值只包含配置来源。未设置保管密钥时仍可改策略，保存凭据返回 422。

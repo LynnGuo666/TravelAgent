@@ -16,6 +16,8 @@ const result = await transport.execute({
   travelTypes: ['train'],
   oneWay: true,
   sources: ['rail12306'],
+  arriveBy: '15:00',
+  includeTransfers: false,
 }, AbortSignal.timeout(45_000))
 ```
 
@@ -60,6 +62,17 @@ const tools = createProviders({
 
 12306 社区 MCP、飞猪 CLI 和途牛 CLI 版本固定在本包及独立服务各自的依赖清单。服务端可设置 `FLYAI_API_KEY`、`TUNIU_API_KEY`、`DIDA_API_KEY`、`AMAP_API_KEY`。飞猪有无密钥试用模式，结果取决于上游。macOS 可执行 `pnpm build:mapkit` 启用本地 Apple MapKit。可分别设置 `TRAVEL_12306_MCP_URL`、`TRAVEL_OTA_MCP_URL`、`TRAVEL_DIDA_MCP_URL` 指向可信独立服务的完整 `/mcp` 地址。
 
+### 差旅查票
+
+- 只查飞机指定 `travelTypes: ['flight']`，只查火车指定 `['train']`，两者比价传 `['flight', 'train']`。省略 `sources` 时按启用来源查询。上例只选铁路，改查飞机时应同时去掉 `sources: ['rail12306']`。
+- 单程可传 `arriveBy: '15:00'`，保留出发当日按目的地当地时间 15:00 及以前到站或落地的班次。中转按最后一段到达时间判断。跨日、到达时间不明的班次不满足该条件。需要赶会时另留出机场、出站及接驳时间。
+- 有来回时限时分两次单程查，回程对调城市。铁路可用 `earliestStartTime`、`latestStartTime` 过滤出发时段。时限在汇总和截取之前生效。返回的 `query.arriveBy` 必须与请求一致，老网关缺少回显时本包会拒绝该响应。
+- 比价前核对日期、席别、人数、币种及税费。飞猪隐藏的数字和缺失税费的航班不能作为完整报价。只在相同口径内比较，保留 `providerStatus` 和 `warnings`，未匹配不代表售罄。
+
+### Trip.com
+
+先运行 `pnpm run smoke:trip`。连接成功但工具列表为空时，不向用户报告价格或余票。官方说明搜索功能暂时停用，恢复进度见 [Trip.com 服务公告](https://github.com/Trip-com-Group/trip-deals-plugin#readme)。即使发现工具，原始结果仅作为线索，不自动纳入核实价。
+
 Duffel 默认关闭。需在服务端同时设置 `TRAVEL_ENABLE_DUFFEL=1`、`DUFFEL_API_KEY`，且查询显式传 `travelTypes: ['flight'], sources: ['duffel']`。优先传大写三位 IATA 代码。仅调用官方[地点建议](https://duffel.com/docs/api/v2/places/get-place-suggestions)和[机票报价](https://duffel.com/docs/api/offer-requests/create-offer-request)，按 1 位成人经济舱单程查询。展示各航段实际承运方及原币种，报价可能过期。
 
 ### 地图定位与路线
@@ -81,6 +94,10 @@ await directions.execute({
 - 反查在顶层传 `coordinateSystem`。路线在起点、终点和各途经点分别传同一制式，也可在顶层统一声明。制式混用、标记不全或与指定来源冲突时会报错。自动选择只会回退到启用且兼容的来源。切换制式须重新定位，单独修改标签会导致位置偏移。
 - 兼容完全未声明制式的旧调用。此时 `inputCoordinateSystem` 为 `null`，`warnings` 会提示风险。结果中的 `coordinateSystem` 只表示返回数据的制式，无法证明输入位置正确。
 - OpenStreetMap 的公交耗时根据驾车时间估算，`estimated` 为 `true`。秒和分钟使用同一估值，公交里程、换乘和导航步骤不可用。
+
+**反查地址默认关闭。** OSM 地点搜索和路径规划仍可独立使用。需要反查时，把 `TRAVEL_NOMINATIM_URL` 设为自托管或获授权的 Nominatim 兼容 HTTPS 基址，也支持以 `/reverse` 结尾。仅回环地址允许 HTTP。地址不得包含凭据、查询参数或片段。每个进程单次仅查一个点，限制每秒一次，相同结果缓存 60 秒。
+
+**公共实例有严格使用限制。** 部署者须先阅读并明确接受 [OSMF Nominatim 使用政策](https://operations.osmfoundation.org/policies/nominatim/)。只适用于适量、由用户直接触发的查询。所有用户和实例合计每秒最多一次，须标识应用、清楚署名、缓存结果并保留切换服务能力。禁止自动补全和系统性遍历，请勿提交隐私数据。单进程限流无法覆盖多实例部署，常规自动化或批量场景请另用自有服务。
 
 ### 12306 MCP 0.3.11 的铁路查询
 
@@ -119,6 +136,7 @@ docker compose down
 ## 验证
 
 - `pnpm test` 运行离线测试。调试台已构建时会验证静态资源服务。
+- `pnpm run check:versions` 检查 12306、飞猪和途牛在包内、安装目录、独立服务及锁文件中的版本。加 `--live` 可比对 npm latest。退出码 0 表示一致，1 表示不一致或无法核实，2 表示发现更新。该命令不会安装软件。
 - `pnpm smoke` 检查本机四服务的工具列表。`node scripts/smoke.mjs --call` 会实际查询站点和酒店，可能消耗配额。
 - `pnpm smoke:trip` 实际发现官方能力，退出码 2 表示已连接但没有开放的只读工具。
 - `npm --prefix console run typecheck` 检查调试台类型。构建后可运行 `pnpm smoke:console`，它会启动本机 Chrome，仅访问临时本地服务，使用固定样例验证鉴权、酒店总价、门票日期、停服提示和手机布局。macOS 下由 Codex 运行时，先按本机开发约定为此浏览器命令申请沙盒外执行。
