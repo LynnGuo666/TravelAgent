@@ -136,4 +136,44 @@ describe('日期、房价与行程增量更新', () => {
     const after = compose({ endDate: '2027-01-08', removeBlockIds: ['back'] }, before, book)
     expect(after.blocks).toEqual([before.blocks[0]])
   })
+
+  it('单日查票后加住两晚，保留有城市方向和日期依据的原去程，但不沿用同日返程', () => {
+    const day = dates.startDate
+    const book = new EvidenceBook()
+    const line = { provider: '12306', priceComplete: true, totalPrice: 70, currency: 'CNY' }
+    book.collect('travel_search_transport', {
+      originCity: '上海', destination: '杭州市', startDate: day, returnDate: day,
+    }, {
+      outboundTrains: ['08', '09'].map((hour, i) => ({
+        ...line, trainNumber: 'G' + (i + 1), departureAt: day + 'T' + hour + ':00:00',
+      })),
+      returnTrains: [{ ...line, trainNumber: 'G3', departureAt: day + 'T18:00:00' }],
+    })
+    const out = { id: 'out', type: 'choices', kind: 'transport', title: '去程', selectedId: 'b',
+      options: [{ id: 'a', ref: 'q1.1' }, { id: 'b', ref: 'q1.2' }] }
+    const back = { ...out, id: 'back', title: '返程', options: [{ id: 'b', ref: 'q1.3' }] }
+    const first = { ...meta, endDate: day, blocks: [out] }
+    const previous = compose(first, null, book)
+    const hotels = new EvidenceBook()
+    available(hotels, day)
+    const extend = { endDate: dates.endDate, blocks: [stay] }
+    const next = compose(extend, previous, hotels)
+    expect(next.blocks[0]).toEqual(previous.blocks[0])
+    expect(calculateBudget(next).items.map(item => item.total)).toEqual([70, 1174])
+
+    const roundTrip = compose({ ...first, blocks: [out, back] }, null, book)
+    expect(() => compose(extend, roundTrip, hotels)).toThrow(/旧块 back$/)
+    expect(compose({ ...extend, removeBlockIds: ['back'] }, roundTrip, hotels)).toEqual(next)
+    expect(() => compose({ ...extend, startDate: '2027-01-04' }, previous, hotels)).toThrow(/out/)
+    expect(() => compose(extend, { ...previous, destination: '上海' }, hotels)).toThrow(/out/)
+    const unnamed = { ...previous, destination: undefined }
+    expect(() => compose(extend, unnamed, hotels)).toThrow(/out/)
+    expect(compose({ ...extend, destination: '杭州' }, unnamed, hotels)).toEqual(next)
+
+    const legacy = structuredClone(previous)
+    const group = legacy.blocks[0]!
+    if (group.type !== 'choices') throw new Error('fixture')
+    delete group.options[0]!.transportLeg
+    expect(() => compose(extend, legacy, hotels)).toThrow(/out/)
+  })
 })

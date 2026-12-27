@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
-import type { EvidenceBook } from './evidence.js'
+import { cityName, type EvidenceBook } from './evidence.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
 const text = z.string().trim().min(1).max(4000)
@@ -200,6 +200,11 @@ function staleBlock(previous: Page, patch: Partial<Page>, block: Block) {
   const startChanged = patch.startDate && patch.startDate !== previous.startDate
   const endChanged = patch.endDate && patch.endDate !== previous.endDate
   if (!startChanged && !endChanged) return false
+  // On a one-day ticket page, both legs touch the old end date. Extending the
+  // trip affects the return, but not a verified leg into the destination.
+  const extendedCity = block.kind === 'transport' && !startChanged && previous.startDate &&
+    previous.startDate === previous.endDate && patch.endDate && patch.endDate > previous.endDate
+    ? cityName(previous.destination ?? patch.destination) : undefined
   return block.options.some(item => {
     // Date-independent choices and unaffected intermediate legs need not be regenerated.
     const q = item.quote
@@ -207,6 +212,8 @@ function staleBlock(previous: Page, patch: Partial<Page>, block: Block) {
     if (!['stay', 'transport', 'ticket'].includes(block.kind)) return false
     const from = item.departureAt?.slice(0, 10) || q?.date
     if (!from || (block.kind === 'ticket' && q?.status !== 'quoted')) return true
+    if (extendedCity && item.transportLeg?.destinationCity === extendedCity &&
+        from === previous.startDate && q?.date === from) return false
     const to = block.kind === 'stay' && q?.nights ? dayAfter(from, q.nights) : from
     return (startChanged && from === previous.startDate) || (endChanged && to === previous.endDate)
   })

@@ -111,7 +111,7 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
   }
 }
 
-function cityName(value: unknown) {
+export function cityName(value: unknown) {
   const name = short(value)
   if (!/^\p{L}[\p{L}\p{M} ·.'’-]{0,99}$/u.test(name)) return
   return name.replace(/^(\p{Script=Han}{2,})市$/u, '$1').toUpperCase()
