@@ -7,15 +7,22 @@ export function unwrapFlyai(payload) {
 }
 
 export function normalizeFlyaiTransport(rows, kind) {
+  if (!Array.isArray(rows)) return [];
   return rows.flatMap((item, index) => {
-    const journey = item.journeys?.[0];
+    const journey = item?.journeys?.[0];
     const segments = journey?.segments;
-    if (!Array.isArray(segments) || !segments.length) return [];
+    if (!Array.isArray(segments) || !segments.length || segments.some(segment => !segment?.marketingTransportNo)) return [];
     const first = segments[0];
     const last = segments.at(-1);
     const departureAt = isoLocal(first.depDateTime);
     const arrivalAt = isoLocal(last.arrDateTime);
-    const totalPrice = price(item.ticketPrice ?? item.adultPrice ?? item.price);
+    const fare = item.ticketPrice ?? item.adultPrice ?? item.price;
+    const totalPrice = price(fare);
+    // The trial endpoint can return "2x". Neither the first digit nor a range is a fare.
+    const masked = typeof fare === 'string' && /^[¥￥\s]*[0-9.,]*[xX*＊]+[0-9.\s]*$/.test(fare);
+    const priceBasis = totalPrice === null
+      ? (masked ? '飞猪隐藏了具体票价，请在供应商页面核实' : '价格请在供应商页面查看')
+      : (kind === 'flight' ? '供应商票价，税费及行李待核' : '参考票价，席别和余票待核');
     if (!departureAt || !arrivalAt || arrivalAt <= departureAt) return [];
     const number = segments.map(segment => segment.marketingTransportNo).filter(Boolean).join(' · ');
     const flightSegments = kind === 'flight' ? segments.map(segment => ({
@@ -36,7 +43,7 @@ export function normalizeFlyaiTransport(rows, kind) {
       departureAt, arrivalAt, totalPrice, currency: totalPrice === null ? null : 'CNY', stops: Math.max(0, segments.length - 1),
       origin: first.depStationName || first.depCityName || '', destination: last.arrStationName || last.arrCityName || '',
       bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
-      priceBasis: totalPrice === null ? '价格请在供应商页面查看' : kind === 'flight' ? '供应商票价，税费及行李待核' : '参考票价，席别和余票待核', priceComplete: false,
+      priceBasis, priceComplete: false,
     };
     return [kind === 'flight' ? { ...common, airline: first.marketingTransportName || '', airlineCode: flightSegments[0]?.marketingCarrierCode,
       flightNumber: number, flightSegments, fareBrand: null, changePolicy: null, refundPolicy: null, mealIncluded: null,
