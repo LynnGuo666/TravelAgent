@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { connectPoints, pointForMap } from "../src/geo.js"
+import { connectPoints, groupPins, pointForMap } from "../src/geo.js"
 
 describe("地图坐标", () => {
   it("保留经纬度顺序并过滤超出 Web Mercator 地图范围的点", () => {
@@ -18,5 +18,51 @@ describe("地图坐标", () => {
 
   it("跨日期变更线不会画一条横穿全球的折线", () => {
     expect(connectPoints([[22, 179], [23, -179], [25, -170]])).toEqual([[22, 179], [23, 181], [25, 190]])
+  })
+})
+
+describe("密集地点", () => {
+  const xy = (x: number, y = 100) => ({ x, y })
+
+  it("单个地点与有足够间距的地点保留独立序号，缩小时按可见点的距离归组", () => {
+    expect(groupPins([xy(4)], null)).toEqual([{ anchor: 0, indices: [0] }])
+    const stops = [xy(0), xy(60), xy(40)]
+    expect(groupPins(stops, null)).toEqual([
+      { anchor: 0, indices: [0] },
+      { anchor: 1, indices: [1, 2] },
+    ])
+    expect(groupPins(stops.map(p => xy(p.x * 3)), null)).toHaveLength(3)
+  })
+
+  it("同坐标的地点可以逐个选中，所选标记保留真实位置，组内站序不变", () => {
+    const stops = [xy(27), xy(27), xy(27), xy(80)]
+    const original = structuredClone(stops)
+    for (const index of [0, 1, 2]) {
+      expect(groupPins(stops, index)).toEqual([
+        { anchor: index, indices: [0, 1, 2] },
+        { anchor: 3, indices: [3] },
+      ])
+    }
+    expect(stops).toEqual(original)
+  })
+
+  it("窄屏密集点不会相互遮挡，每个地点均可选择", () => {
+    const stops = [
+      xy(180, 99), xy(152, 68), xy(177, 108), xy(149, 46), xy(149, 46), xy(116, 206),
+      xy(141, 171), xy(154, 179), xy(160, 193), xy(137, 158), xy(168, 153),
+    ]
+    stops.forEach((_, selected) => {
+      const groups = groupPins(stops, selected)
+      expect(groups.map(group => group.anchor)).toContain(selected)
+      expect(groups.flatMap(group => group.indices).sort((a, b) => a - b)).toEqual(stops.map((_, i) => i))
+      for (const group of groups) {
+        const a = stops[group.anchor]!
+        for (const other of groups) {
+          if (other === group) continue
+          const b = stops[other.anchor]!
+          expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(44)
+        }
+      }
+    })
   })
 })

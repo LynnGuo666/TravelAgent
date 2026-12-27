@@ -26,3 +26,34 @@ export function connectPoints(positions: [number, number][]): [number, number][]
     return [lat, lon]
   })
 }
+
+type ScreenPoint = { x: number; y: number }
+type PinGroup = { anchor: number; indices: number[] }
+
+/**
+ * A marker always stays on a real stop. Reserve the selected stop's space first,
+ * then group overlapping neighbours around the closest visible pin. Route lines
+ * and the station picker continue to use all points in the original order.
+ */
+export function groupPins(screen: ScreenPoint[], active: number | null): PinGroup[] {
+  const groups: PinGroup[] = []
+  if (active !== null && screen[active]) groups.push({ anchor: active, indices: [] })
+  screen.forEach(({ x, y }, index) => {
+    let nearest: PinGroup | undefined
+    let best = Infinity
+    for (const group of groups) {
+      const anchor = screen[group.anchor]!
+      const dx = Math.abs(anchor.x - x)
+      const dy = Math.abs(anchor.y - y)
+      if (dx >= 44 || dy >= 44) continue
+      const distance = dx * dx + dy * dy
+      if (distance < best) {
+        best = distance
+        nearest = group
+      }
+    }
+    if (nearest) nearest.indices.push(index)
+    else groups.push({ anchor: index, indices: [index] })
+  })
+  return groups.sort((a, b) => a.anchor - b.anchor)
+}
