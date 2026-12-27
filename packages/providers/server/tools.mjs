@@ -1,4 +1,4 @@
-import { searchTransport } from './mcp-data/transport.mjs';
+import { ARRIVAL_TIME, searchTransport } from './mcp-data/transport.mjs';
 import { searchStays } from './mcp-data/stays.mjs';
 import { searchAttractions } from './mcp-data/attractions.mjs';
 import { searchPlaces } from './mcp-data/places.mjs';
@@ -44,6 +44,7 @@ export const tools = [
       returnDate: { ...string, description: '返程日期 YYYY-MM-DD；省略时按 days 推导' },
       priorities: transportPriorities,
       travelTypes: { type: 'array', items: { type: 'string', enum: ['flight', 'train'] }, description: '只查询指定交通类型，默认两者都查；传 [train] 时不会请求航班来源' },
+      arriveBy: { ...string, pattern: ARRIVAL_TIME.source, description: '仅单程。出发当日按目的地当地时间最晚到站或落地的 HH:mm（含该分钟），不含前往会场的接驳。往返请分别单程查询。仅筛选来源返回的班次，未匹配不代表无票。' },
       trainFilterFlags: { ...string, description: '车次筛选，可组合；旧规则 G/C/D/Z/T/K/O/F/S，新规则 X/G/T/K/D/C/S/Z/N/V/Y（按 trainNaming 解释）' },
       trainNaming: { type: 'string', enum: ['auto', 'legacy', 'transition', 'next'], description: '车次命名规则；auto 按 startDate 判断（2026-11-25 普速、2026-12-28 动车组切换）' },
       earliestStartTime: { type: 'number', minimum: 0, maximum: 24, description: '火车最早出发小时（含），默认 0' },

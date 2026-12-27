@@ -1,6 +1,27 @@
 import { resolveTrainNaming, trainCategory } from '../train-naming.mjs';
 import { createRequestProviders } from '../providers.mjs';
+import { isoLocal } from '../ota/normalize.mjs';
 import { addDays, city, date, days } from './validation.mjs';
+
+export const ARRIVAL_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+// 各来源的 arrivalAt 都是末段目的站的当地时间。跨时区航班不能直接比较起降时钟。
+function arrivesBy(offer, task, limit) {
+  const arrival = isoLocal(offer.arrivalAt);
+  if (!arrival || arrival.slice(0, 10) !== task.day || arrival.slice(11, 16) > limit) return false;
+  if (task.kind === 'flight') return true;
+  const departure = isoLocal(offer.departureAt);
+  if (!departure || departure >= arrival) return false;
+  if (!offer.transfer || !Array.isArray(offer.trainSegments)) return true;
+  let previous = departure;
+  for (const segment of offer.trainSegments) {
+    const from = isoLocal(segment?.departureAt);
+    const to = isoLocal(segment?.arrivalAt);
+    if (!from || !to || from < previous || from >= to) return false;
+    previous = to;
+  }
+  return previous === arrival;
+}
 
 export function validOffers(value) {
   return Array.isArray(value) ? value.filter(offer => offer?.id
@@ -158,6 +179,11 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const hasReturnDate = input.returnDate !== undefined && input.returnDate !== null && input.returnDate !== '';
   const requestedDays = input.days === undefined || input.days === null ? null : days(input.days);
   const oneWay = optionalBool(input.oneWay, '单程') ?? (!hasReturnDate && requestedDays === null);
+  const arriveBy = input.arriveBy;
+  if (arriveBy !== undefined) {
+    if (typeof arriveBy !== 'string' || !ARRIVAL_TIME.test(arriveBy)) throw new Error('最晚到达时间 arriveBy 应为 HH:mm（00:00–23:59）');
+    if (!oneWay || hasReturnDate) throw new Error('arriveBy 仅限单程，往返请拆为去程和返程分别单程查询');
+  }
   if (oneWay && hasReturnDate) throw new Error('单程不应指定返程日期');
   if (!oneWay && !hasReturnDate && requestedDays === null) throw new Error('需要天数或返程日期');
   const returnDate = oneWay ? null : hasReturnDate ? date(input.returnDate) : addDays(startDate, requestedDays - 1);
@@ -249,8 +275,9 @@ export async function searchTransport(input, credentials = {}, providers = creat
             const direction = task.direction === 'outbound' ? '去程' : '返程';
             warnings.add(`12306 ${direction}${partial === 'direct' ? '直达' : '中转'}查询失败，不能推断为无票`);
           }
-          const offers = rows.filter(offer => offer.departureAt.slice(0, 10) === task.day).map(withDuration);
-          if (offers.length !== rows.length) warnings.add(`${status[task.provider].label} 返回了其他出发日期的结果，已排除`);
+          const sameDay = rows.filter(offer => offer.departureAt.slice(0, 10) === task.day);
+          if (sameDay.length !== rows.length) warnings.add(`${status[task.provider].label} 返回了其他出发日期的结果，已排除`);
+          const offers = (arriveBy ? sameDay.filter(offer => arrivesBy(offer, task, arriveBy)) : sameDay).map(withDuration);
           results.set(task.key, { partial, offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : offers,
             elapsedMs: Math.round(performance.now() - startedAt) });
         } catch (error) {
@@ -268,12 +295,17 @@ export async function searchTransport(input, credentials = {}, providers = creat
     const previous = rounds[i - 1][0];
     pending = pending.filter(direction => {
       const result = previous && results.get(toTask(previous, direction).key);
-      return !result || result.error || result.partial === 'direct' || (trainPolicy && !result.offers.length);
+      return !result || result.error || result.partial === 'direct'
+        || ((trainPolicy || arriveBy) && rounds[i].length && !result.offers.length);
     });
     if (!pending.length) break;
     const tasks = pending.flatMap(direction => rounds[i].map(source => toTask(source, direction)));
     const legs = pending.map(item => item.direction === 'outbound' ? '去程' : '返程').join('、');
-    if (trainPolicy) {
+    const prior = arriveBy && previous && results.get(toTask(previous, pending[0]).key);
+    if (prior && !prior.error && prior.partial !== 'direct') {
+      const names = rounds[i].map(source => status[source.provider].label || source.provider).join('/');
+      warnings.add(`${status[previous.provider].label || previous.provider} 未返回符合条件的火车班次，已补查${names}`);
+    } else if (trainPolicy) {
       warnings.add(`${previous.provider} 火车查询未取得完整结果（${legs}），已回退 ${rounds[i][0].provider}`);
     } else {
       const names = rounds[i].map(source => source.provider === 'flyai' ? '飞猪' : '途牛').join('/');
@@ -292,6 +324,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
     query: { originCity, destination, startDate, days: spanDays, returnDate, trainNaming: naming,
       ...(selected ? { sources: selected } : {}), ...(oneWay ? { oneWay } : {}),
       ...(input.travelTypes !== undefined ? { travelTypes: kinds } : {}),
+      ...(arriveBy ? { arriveBy } : {}),
       ...(flags ? { trainFilterFlags: flags } : {}),
       ...(trainFilters.earliestStartTime !== null ? { earliestStartTime: trainFilters.earliestStartTime } : {}),
       ...(trainFilters.latestStartTime !== null ? { latestStartTime: trainFilters.latestStartTime } : {}),
@@ -312,7 +345,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
       warnings.add(`${source.label} ${task.kind === 'train' ? '火车' : '航班'}查询失败`);
     } else {
       if (result.offers.length) source.result = 'ok';
-      else if (!source.result) source.result = '本次无报价';
+      else if (!source.result) source.result = arriveBy ? '本次无匹配班次' : '本次无报价';
       const field = `${task.direction}${task.kind === 'flight' ? 'Flights' : 'Trains'}`;
       const rank = priorityRank(task.kind === 'train' ? priorities.trains : priorities.flights, task.provider);
       output[field].push(...result.offers.map(offer => ({ ...offer, sourceId: task.provider,
@@ -347,6 +380,10 @@ export async function searchTransport(input, credentials = {}, providers = creat
     totalOffers: buckets.reduce((sum, key) => sum + output[key].length, 0),
     ...Object.fromEntries(buckets.map(key => [key, summarizeOffers(output[key])])),
   };
+  if (arriveBy && ok) {
+    if (kinds.includes('flight') && !output.outboundFlights.length) warnings.add('本次未查到符合条件的航班，不能推断为无票');
+    if (kinds.includes('train') && !output.outboundTrains.length) warnings.add('本次未查到符合条件的火车，不能推断为无票');
+  }
   // summary 反映筛选、去重后的所有匹配项，详情受条数和字节上限约束。
   for (const key of ['outboundTrains', 'returnTrains']) {
     const rows = output[key];
