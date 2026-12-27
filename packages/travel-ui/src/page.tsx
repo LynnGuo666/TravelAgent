@@ -1,13 +1,14 @@
-import type { Action, Block, Page, Point } from "@travel/domain"
+import type { Action, Block, Page } from "@travel/domain"
 import {
   BedDouble, Check, ClipboardList, Compass, Files, ListChecks, Map,
-  MapPin, NotebookText, Route, Ticket, TriangleAlert, Wallet,
+  NotebookText, Route, Ticket, TriangleAlert, Wallet,
 } from "lucide-react"
 import { useId } from "react"
 import { Budget } from "./budget.js"
 import { Choices } from "./choices.js"
 import { dateLabel } from "./format.js"
-import { LocationLink, RouteMap } from "./route-map.js"
+import { RouteMap } from "./route-map.js"
+import { scheduleLinks, Timeline } from "./timeline.js"
 
 export interface TravelPageProps {
   page: Page
@@ -22,28 +23,6 @@ export type Actions = Pick<TravelPageProps, "onAction" | "disabled">
 const icons = {
   text: NotebookText, timeline: Compass, map: Map, checklist: ListChecks, budget: Wallet,
   transport: Route, stay: BedDouble, ticket: Ticket, plan: Files, other: ClipboardList,
-}
-
-function Timeline({ block }: { block: Extract<Block, { type: "timeline" }> }) {
-  return (
-    <ol className="tj-stops">
-      {block.items.map((item, i) => (
-        <li className="tj-stop" key={i}>
-          <span className="tj-time">{item.time}</span>
-          <span className="tj-dot" aria-hidden />
-          <div>
-            <h3>{item.title}</h3>
-            {item.note && <p className="tj-note">{item.note}</p>}
-            {item.point && <StopLink point={item.point} />}
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-function StopLink({ point }: { point: Point }) {
-  return <LocationLink point={point}><MapPin size={13} aria-hidden />{point.name}</LocationLink>
 }
 
 function Checklist({ block, onAction, disabled }: Actions & { block: Extract<Block, { type: "checklist" }> }) {
@@ -69,11 +48,15 @@ function Checklist({ block, onAction, disabled }: Actions & { block: Extract<Blo
   )
 }
 
-function BlockSection({ block, page, onAction, disabled }: TravelPageProps & { block: Block }) {
+function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageProps & {
+  block: Block; schedule: ReturnType<typeof scheduleLinks>
+}) {
+  const target = schedule.targets.get(block.id)
   const labelledBy = useId()
   const Icon = icons[block.type === "choices" ? block.kind : block.type]
   return (
-    <section className={`tj-section tj-section--${block.type}`} data-travel-block={block.id} aria-labelledby={labelledBy}>
+    <section className={`tj-section tj-section--${block.type}`} data-travel-block={block.id} aria-labelledby={labelledBy}
+      id={target?.anchor} tabIndex={target ? -1 : undefined}>
       <div className="tj-heading">
         <Icon size={19} aria-hidden />
         <h2 id={labelledBy}>{block.title}</h2>
@@ -85,11 +68,12 @@ function BlockSection({ block, page, onAction, disabled }: TravelPageProps & { b
         )}
       </div>
       {block.type === "text" && <p className="tj-prose">{block.text}</p>}
-      {block.type === "timeline" && <Timeline block={block} />}
+      {block.type === "timeline" && <Timeline stops={schedule.timelines.get(block.id) ?? []} />}
       {block.type === "map" && <RouteMap points={block.points} label={block.title} />}
       {block.type === "checklist" && <Checklist block={block} onAction={onAction} disabled={disabled} />}
       {block.type === "choices" && (
-        <Choices block={block} labelledBy={labelledBy} onAction={onAction} disabled={disabled} />
+        <Choices block={block} labelledBy={labelledBy} onAction={onAction} disabled={disabled}
+          conflicts={schedule.conflicts.get(block.id)} />
       )}
       {block.type === "budget" && <Budget page={page} note={block.note} />}
     </section>
@@ -99,6 +83,7 @@ function BlockSection({ block, page, onAction, disabled }: TravelPageProps & { b
 /** Data-driven layout. This renderer never evaluates arbitrary HTML or script supplied by the model. */
 export function TravelPage({ className, ...props }: TravelPageProps) {
   const { page } = props
+  const schedule = scheduleLinks(page, useId())
   return (
     <div className={["tj-page", className].filter(Boolean).join(" ")}>
       {!!page.warnings?.length && (
@@ -107,7 +92,7 @@ export function TravelPage({ className, ...props }: TravelPageProps) {
           <ul>{page.warnings.map((message, i) => <li key={i}>{message}</li>)}</ul>
         </aside>
       )}
-      {page.blocks.map(block => <BlockSection {...props} block={block} key={block.id} />)}
+      {page.blocks.map(block => <BlockSection {...props} schedule={schedule} block={block} key={block.id} />)}
     </div>
   )
 }

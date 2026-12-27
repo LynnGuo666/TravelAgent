@@ -11,6 +11,7 @@ import "@travel/travel-ui/styles.css"
 
 - `onAction` 传出 `select`、`check` 操作。父组件保存变更后重新传入页面。省略回调可只读预览，`disabled` 可在请求期间锁定选择与复选框。
 - 各区段有 `data-travel-block` 属性，值为对应的块 ID，便于目录定位。ID 来源于用户或模型，构造 CSS 选择器时需使用 `CSS.escape`。
+- 日程项用 `choiceId` 关联交通或住宿备选组。组件根据 `resolveTimeline(page, block)` 更新所选班次、时间和住处，若与相邻安排发生时间冲突，在所选班次与日程两处提示并提供页内跳转。
 - 费用使用 `calculateBudget(page)` 按币种和价格状态分别统计。出发、到达时间保留供应商提供的当地时间。带时区的查询时间按北京时间展示。
 - `RouteMap` 可独立渲染。地图进入可视区后加载 Leaflet 和 [OpenStreetMap 底图](https://operations.osmfoundation.org/policies/tiles/)。瓦片请求只发送站点来源，不发送分享路径及令牌。部署时允许 `img-src https://tile.openstreetmap.org`。加载失败时仍能查看地点和访问顺序。虚线连接坐标点，不代表实际道路。
 - 在仓库根目录执行 `pnpm --filter @travel/travel-ui typecheck` 和 `pnpm --filter @travel/travel-ui test` 可检查组件。测试使用模拟报价和服务端渲染，均不启动浏览器。

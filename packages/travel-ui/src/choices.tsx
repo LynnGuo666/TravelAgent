@@ -4,6 +4,7 @@ import { useId, useState } from "react"
 import { departure, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
 import type { Actions } from "./page.js"
 import { LocationLink } from "./route-map.js"
+import { ChoiceConflicts, type Conflict } from "./timeline.js"
 
 type ChoiceBlock = Extract<Block, { type: "choices" }>
 
@@ -60,10 +61,11 @@ function QuoteSource({ quote }: { quote: Quote }) {
   )
 }
 
-function ChoiceRow({ block, option, name, onAction, disabled }: Actions & {
-  option: Option; block: ChoiceBlock; name: string
+function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actions & {
+  option: Option; block: ChoiceBlock; name: string; conflicts?: Conflict[]
 }) {
   const selected = option.id === block.selectedId
+  const noticeId = useId()
   const href = safeUrl(option.url)
   const { quote } = option
   const hasPrice = block.kind !== "plan" && block.kind !== "other" || !!quote
@@ -71,6 +73,7 @@ function ChoiceRow({ block, option, name, onAction, disabled }: Actions & {
     <div className="tj-option" data-selected={selected}>
       <label className="tj-option-pick">
         <input type="radio" name={name} value={option.id} checked={selected} disabled={!onAction || disabled}
+          aria-describedby={selected && conflicts?.length ? noticeId : undefined}
           onChange={() => onAction?.({ type: "select", blockId: block.id, optionId: option.id })} />
         <span className="tj-radio" aria-hidden><Check size={13} strokeWidth={3} /></span>
         <span className="tj-option-body">
@@ -97,14 +100,15 @@ function ChoiceRow({ block, option, name, onAction, disabled }: Actions & {
           </a>}
         </div>
       )}
+      {block.kind === "transport" && <ChoiceConflicts id={noticeId} conflicts={selected ? conflicts : undefined} />}
     </div>
   )
 }
 
 const PREVIEW_LENGTH = 4
 
-export function Choices({ block, labelledBy, onAction, disabled }: Actions & {
-  block: ChoiceBlock; labelledBy: string
+export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Actions & {
+  block: ChoiceBlock; labelledBy: string; conflicts?: Conflict[]
 }) {
   const [expanded, setExpanded] = useState(false)
   const name = useId()
@@ -117,7 +121,7 @@ export function Choices({ block, labelledBy, onAction, disabled }: Actions & {
       <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}>
         {block.options.map(option =>
           (expanded || preview.has(option.id)) &&
-          <ChoiceRow key={option.id} {...{ block, option, name, onAction, disabled }} />
+          <ChoiceRow key={option.id} {...{ block, option, name, onAction, disabled, conflicts }} />
         )}
       </div>
       {hidden > 0 && (

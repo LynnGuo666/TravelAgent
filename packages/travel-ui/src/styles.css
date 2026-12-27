@@ -74,7 +74,7 @@
   color: var(--tj-muted);
   line-height: 1.75;
 }
-.tj-location, .tj-option-links a {
+.tj-location, .tj-option-links a, .tj-related {
   display: inline-flex;
   gap: 4px;
   align-items: center;
@@ -86,7 +86,7 @@
   text-decoration-thickness: 1px;
   min-height: 27px;
 }
-.tj-location:hover, .tj-option-links a:hover { text-decoration-color: currentColor; }
+.tj-location:hover, .tj-option-links a:hover, .tj-related:hover { text-decoration-color: currentColor; }
 
 /* Time axis */
 .tj-stop { display: grid; grid-template-columns: 98px 18px minmax(0, 1fr); gap: 10px; position: relative; }
@@ -114,6 +114,18 @@
 }
 .tj-stop:first-child .tj-dot { border-color: var(--tj-orange); background: var(--tj-orange); }
 .tj-stop h3 { font-size: 16px; font-weight: 610; line-height: 1.6; }
+
+.tj-stop { scroll-margin-top: 24px; }
+.tj-stop-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.tj-related { min-height: 32px; }
+.tj-conflict { margin-top: 10px; padding: 10px 13px; }
+.tj-option .tj-conflict { margin: 0 10px 10px; }
+.tj-conflict strong { display: block; margin-bottom: 2px; }
+.tj-conflict .tj-related { color: inherit; text-decoration-color: currentColor; }
+.tj-page :is(.tj-stop, .tj-section):focus-visible { outline: 2px solid var(--tj-pine); outline-offset: 3px; }
+@media (pointer: coarse) {
+  .tj-stop-links :is(.tj-location, .tj-related), .tj-conflict .tj-related { min-height: 42px; }
+}
 
 /* Choice sections, including variable-length vendor names and price notes. */
 .tj-options { display: grid; gap: 10px; }
@@ -339,5 +351,5 @@
 @media print {
   .tj-option, .tj-stop, .tj-map, .tj-budget-row { break-inside: avoid; }
   .tj-heading { break-after: avoid; }
-  .tj-map .tj-fit, .tj-map .leaflet-control-zoom, .tj-expand, .tj-map-selector button { display: none; }
+  .tj-map .tj-fit, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }
 }

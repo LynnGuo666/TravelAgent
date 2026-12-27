@@ -101,3 +101,71 @@ describe("页面消费统一行程数据", () => {
     expect(html).toContain("WGS-84")
   })
 })
+
+describe("日程与备选方案联动", () => {
+  it("选早班车时在已选项和日程两处提示冲突，换回晚班车后恢复", () => {
+    const id = 'return#"1'
+    const day: Block = {
+      id: "day-3", type: "timeline", title: "回程日", date: "2027-01-07",
+      items: [
+        { time: "09:20–10:15", title: "回酒店取行李" },
+        { choiceId: id, title: "旧车次", note: "旧席别", time: "10:00–10:40" },
+      ],
+    }
+    const choices: Block = {
+      id, type: "choices", title: "返程", kind: "transport", selectedId: "early",
+      options: [
+        { id: "early", title: "T7552", origin: "杭州东", destination: "上海虹桥", subtitle: "二等座",
+          departureAt: "2027-01-07T07:16:00", arrivalAt: "2027-01-07T08:24:00" },
+        { id: "late", title: "T7330", origin: "杭州东", destination: "上海虹桥",
+          departureAt: "2027-01-07T11:00:00", arrivalAt: "2027-01-07T12:00:00" },
+      ],
+    }
+    const html = render([day, choices], true)
+    expect(html).toContain("T7552 · 杭州东 → 上海虹桥")
+    expect(html).toContain("07:16–08:24")
+    expect(html).toContain("随所选班次更新")
+    expect(html).not.toContain("旧车次")
+    expect(html).not.toContain("旧席别")
+    expect(html.match(/时间冲突/g)).toHaveLength(2)
+    expect(html).toContain("回酒店取行李")
+    expect(html).toContain('aria-live="polite"')
+    expect(html).toContain('aria-describedby="')
+    const links = [...html.matchAll(/href="#([^"]+)"/g)]
+    expect(links).toHaveLength(2)
+    for (const [, target] of links) {
+      expect(target).not.toContain("return")
+      expect(html).toContain('id="' + target + '"')
+    }
+    const changed = render([day, { ...choices, selectedId: "late" }], true)
+    expect(changed).toContain("11:00–12:00")
+    expect(changed).not.toContain("时间冲突")
+    expect(changed).not.toContain("查看相关日程")
+    expect(changed).not.toContain("aria-describedby")
+  })
+
+  it("改选住处后沿用入住时间，替换名称地址和坐标，旧的地点链接不残留", () => {
+    const html = render([
+      {
+        id: "hotel", type: "choices", kind: "stay", title: "酒店", selectedId: "lake",
+        options: [{
+          id: "lake", title: "湖边酒店", subtitle: "湖畔路 6 号", quote,
+          point: { lat: 30.1, lng: 120.2, name: "湖畔路" },
+        }],
+      },
+      {
+        id: "day-1", type: "timeline", title: "入住日", date: "2027-01-05",
+        items: [{
+          title: "旧酒店", note: "旧地址", time: "14:30", choiceId: "hotel",
+          point: { lat: 32, lng: 118, name: "旧地点" },
+        }],
+      },
+    ])
+    expect(html).toContain("随所选住宿更新")
+    expect(html).toContain("14:30")
+    expect(html).toContain("<h3>湖边酒店</h3>")
+    expect(html.match(/湖畔路 6 号/g)).toHaveLength(2)
+    expect(html.match(/mlat=30.1/g)).toHaveLength(2)
+    expect(html).not.toMatch(/旧酒店|旧地址|旧地点|mlat=32/)
+  })
+})
