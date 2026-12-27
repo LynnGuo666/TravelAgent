@@ -126,7 +126,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
               {mode === "train" && <TrainFront size={17} role="img" aria-label="火车" />}
               {option.title}
             </strong>
-            {option.recommended && <Chip as="span" size="sm" color="secondary" variant="flat"
+            {option.recommended && <Chip as="span" size="sm" color="primary"
               classNames={{ base: "tj-rec", content: "tj-rec-label" }}>推荐</Chip>}
             {duration && <small>{duration}</small>}
             {tags?.map((tag, i) => <small key={i}>{tag}</small>)}

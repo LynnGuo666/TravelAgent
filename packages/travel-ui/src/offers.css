@@ -8,7 +8,7 @@
 .tj-section--choices:has(> .tj-order) > :is(.tj-heading, .tj-order) { margin-bottom: 12px; }
 .tj-options, .tj-expand { grid-column: 1 / -1; }
 .tj-order-button {
-  color: var(--tj-pine);
+  color: var(--tj-ink);
   background: var(--tj-tint);
   font-size: 13px;
   gap: 6px;
@@ -18,12 +18,12 @@
 /* HeroUI portals the menu outside .tj-page. */
 .tj-order-menu {
   min-width: 150px;
-  color: var(--ink, hsl(var(--heroui-foreground)));
-  background: var(--surface, hsl(var(--heroui-content1)));
-  border: 1px solid var(--line, hsl(var(--heroui-divider)));
+  color: var(--tj-ink);
+  background: var(--tj-surface);
+  border: 1px solid var(--tj-line);
 }
 .tj-order-menu [role^="menuitem"] { min-height: 40px; }
-.tj-order-menu [aria-checked="true"] { color: var(--pine, inherit); background: var(--tint, hsl(var(--heroui-default-100))); }
+.tj-order-menu [aria-checked="true"] { color: var(--tj-action); background: var(--tj-selected); }
 
 /* The card itself is not a button. A radio changes the choice and the
    neighbouring disclosure and map links work in read-only previews too. */
@@ -40,9 +40,9 @@
   background: var(--tj-surface);
   transition: border-color .18s, background .18s;
 }
-.tj-option[data-selected="true"] { background: var(--tj-selected, #f1f6f0); border-color: var(--tj-selected-edge, #487461); }
-.tj-option:has(input:enabled):hover { border-color: var(--tj-pine); }
-.tj-option:has(input:focus-visible) { outline: 2px solid var(--tj-pine); outline-offset: 2px; }
+.tj-option[data-selected="true"] { background: var(--tj-selected); border-color: var(--tj-primary); }
+.tj-option:has(input:enabled):hover { border-color: var(--tj-primary); }
+.tj-option:has(input:focus-visible) { outline: 2px solid var(--tj-primary); outline-offset: 2px; }
 .tj-option-pick {
   display: flex;
   align-items: flex-start;
@@ -73,9 +73,9 @@
   color: transparent;
 }
 .tj-option-pick input:checked + .tj-radio {
-  border-color: var(--tj-pine);
-  background: var(--tj-pine);
-  color: var(--tj-on-pine);
+  border-color: var(--tj-primary);
+  background: var(--tj-primary);
+  color: var(--tj-on-primary);
 }
 .tj-option-body {
   display: grid;
@@ -93,15 +93,14 @@
 }
 .tj-offer-name strong { font-size: 16px; line-height: 1.5; font-weight: 650; }
 .tj-offer-name strong:has(svg) { display: inline-flex; align-items: center; gap: 6px; }
-.tj-offer-name strong svg { color: var(--tj-pine); }
 .tj-offer-name small { font-size: 12px; color: var(--tj-muted); }
-.tj-rec { height: 20px; padding: 0 6px; color: var(--tj-warning, #98411f); background: var(--tj-accent-surface, #fae8db); }
+.tj-rec { height: 20px; padding: 0 6px; }
 .tj-rec-label { font-size: 12px; font-weight: 550; padding: 0; }
-.tj-price, .tj-no-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; color: var(--tj-pine); }
+.tj-price, .tj-no-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; color: var(--tj-ink); }
 .tj-no-price { color: var(--tj-muted); font-size: 13px; }
 .tj-price strong { font-size: 18px; font-weight: 650; line-height: 1.3; }
 .tj-price small { display: block; font-size: 12px; color: var(--tj-muted); }
-.tj-price .tj-verify { font-weight: 600; color: var(--tj-orange); }
+.tj-price .tj-verify { font-weight: 600; color: var(--tj-warning); }
 .tj-journey {
   display: flex;
   align-items: center;
@@ -146,7 +145,7 @@
   align-items: center;
   gap: 3px;
   flex: none;
-  color: var(--tj-pine);
+  color: var(--tj-action);
   font-size: 13px;
 }
 .tj-option-links details[open] .tj-more svg { transform: rotate(180deg); }
@@ -193,6 +192,8 @@
 }
 @media print {
   .tj-order, .tj-order-menu { display: none; }
+  .tj-rec { background: transparent; color: var(--tj-ink); }
+  .tj-option-pick input:checked + .tj-radio { background: transparent; color: var(--tj-ink); }
   .tj-option-links details::details-content { content-visibility: visible; }
   .tj-option-links .tj-more { display: none; }
 }
