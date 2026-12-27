@@ -34,18 +34,7 @@
   .trip-heading { margin-bottom: 4px; }
   .trip-title { gap: 6px; }
 }
-.waiting {
-  display: flex; min-height: 100%; padding: max(10dvh, 36px) 22px max(28dvh, 160px);
-  justify-content: center; align-items: center; text-align: center;
-  background: linear-gradient(to bottom, var(--paper), transparent 30%) bottom / 100% 35vh no-repeat,
-    url('/lakeside.webp') center bottom / max(100%, 88vh) auto no-repeat;
-}
-.waiting-view { max-width: 500px; padding: 12px; color: var(--ink); overflow-wrap: anywhere; }
-.dark .waiting { background-blend-mode: multiply; background-color: hsl(var(--heroui-default-300)); }
 .dark .sample-art { background-color: hsl(var(--heroui-default-500)); background-blend-mode: multiply; }
-.waiting-view h1 { font: 700 27px/1.4 var(--serif); margin: 12px 0; }
-.waiting-view p { font-size: 15px; line-height: 1.75; }
-.waiting-view small { margin-top: 12px; color: var(--muted); display: block; }
 @media (max-width: 620px) {
   .workspace-nav { padding: 10px 14px; min-height: 58px; }
   .document article { padding-top: 18px; }
@@ -75,6 +64,11 @@
   background: var(--surface); display: flex; flex-direction: column;
   border-right: 1px solid var(--line); width: clamp(324px, 30vw, 420px);
 }
+.conversation:only-child {
+  width: min(100%, 808px); margin-inline: auto; background: transparent; border-right: none;
+}
+.conversation:only-child .conversation-scroll { padding-top: clamp(18px, 6svh, 64px); }
+.conversation:only-child .speech { font-size: 16px; }
 .conversation-title {
   display: flex; justify-content: space-between; gap: 6px; align-items: center;
   padding: 20px 24px 12px; min-height: 68px;

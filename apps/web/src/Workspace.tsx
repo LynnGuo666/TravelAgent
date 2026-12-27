@@ -22,7 +22,7 @@ import { errorMessage, newKey, type Config } from './client'
 import { Conversation } from './Conversation'
 import { Appearance } from './Appearance'
 import { Brand, Dialog, Notice, Spinner, Unavailable } from './primitives'
-import { TripHeading, Waiting } from './TripHeading'
+import { TripHeading } from './TripHeading'
 import { TripNavigation } from './TripNavigation'
 import { ticketView } from './ticketView'
 import { useTrip } from './useTrip'
@@ -185,19 +185,21 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
       <header className="workspace-nav">
         <div className="workspace-brand">
           <Brand compact />
-          <Button
-            isIconOnly
-            radius="full"
-            variant="light"
-            color="primary"
-            className="icon-button"
-            type="button"
-            onPress={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
-            aria-expanded={!collapsed}
-          >
-            {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
-          </Button>
+          {page && (
+            <Button
+              isIconOnly
+              radius="full"
+              variant="light"
+              color="primary"
+              className="icon-button"
+              type="button"
+              onPress={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
+              aria-expanded={!collapsed}
+            >
+              {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+            </Button>
+          )}
         </div>
         <nav aria-label="行程工具">
           <Appearance />
@@ -205,18 +207,20 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
             <Plus size={18} />
             <span>新对话</span>
           </a>
-          <Button
-            variant="light"
-            color="primary"
-            className="button"
-            type="button"
-            onPress={() => setPanel('history')}
-            isDisabled={!trip.page || pending}
-            aria-label="历史版本"
-          >
-            <History size={18} />
-            <span>历史版本</span>
-          </Button>
+          {page && (
+            <Button
+              variant="light"
+              color="primary"
+              className="button"
+              type="button"
+              onPress={() => setPanel('history')}
+              isDisabled={pending}
+              aria-label="历史版本"
+            >
+              <History size={18} />
+              <span>历史版本</span>
+            </Button>
+          )}
           <Button
             color="primary"
             className="button primary"
@@ -230,37 +234,39 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         </nav>
       </header>
 
-      <nav className="mobile-tabs" aria-label="工作区">
-        <Button
-          variant="light"
-          color="primary"
-          type="button"
-          aria-pressed={tab === 'chat'}
-          onPress={() => setTab('chat')}
-        >
-          {outlineOnly ? (
-            <>
-              <List size={16} />
-              目录
-            </>
-          ) : (
-            <>
-              <MessageCircle size={16} />
-              对话
-            </>
-          )}
-        </Button>
-        <Button
-          variant="light"
-          color="primary"
-          type="button"
-          aria-pressed={tab === 'plan'}
-          onPress={() => setTab('plan')}
-        >
-          <BookOpen size={16} />
-          {!page ? '结果' : tickets ? '班次' : '行程'}
-        </Button>
-      </nav>
+      {page && (
+        <nav className="mobile-tabs" aria-label="工作区">
+          <Button
+            variant="light"
+            color="primary"
+            type="button"
+            aria-pressed={tab === 'chat'}
+            onPress={() => setTab('chat')}
+          >
+            {outlineOnly ? (
+              <>
+                <List size={16} />
+                目录
+              </>
+            ) : (
+              <>
+                <MessageCircle size={16} />
+                对话
+              </>
+            )}
+          </Button>
+          <Button
+            variant="light"
+            color="primary"
+            type="button"
+            aria-pressed={tab === 'plan'}
+            onPress={() => setTab('plan')}
+          >
+            <BookOpen size={16} />
+            {tickets ? '班次' : '行程'}
+          </Button>
+        </nav>
+      )}
       {(error || failure) && (
         <Notice>
           {error || failure}
@@ -296,32 +302,28 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
           onSend={send}
           onPlan={() => setTab('plan')}
         />
-        <div className="plan-panel">
-          {preview && (
-            <div className="preview-banner">
-              <span>
-                预览 V{preview.version.revision}
-                {preview.confirmed ? ' · 已确认' : ''}
-              </span>
-              <Button
-                variant="light"
-                color="primary"
-                className="button"
-                type="button"
-                onPress={() => view(null)}
-                isDisabled={pending}
-              >
-                <X size={16} />
-                回到当前
-              </Button>
-            </div>
-          )}
-          <section
-            className="document"
-            aria-label={!page ? '处理进度' : tickets ? '查票结果' : '旅行方案'}
-            ref={documentArea}
-          >
-            {page ? (
+        {page && (
+          <div className="plan-panel">
+            {preview && (
+              <div className="preview-banner">
+                <span>
+                  预览 V{preview.version.revision}
+                  {preview.confirmed ? ' · 已确认' : ''}
+                </span>
+                <Button
+                  variant="light"
+                  color="primary"
+                  className="button"
+                  type="button"
+                  onPress={() => view(null)}
+                  isDisabled={pending}
+                >
+                  <X size={16} />
+                  回到当前
+                </Button>
+              </div>
+            )}
+            <section className="document" aria-label={tickets ? '查票结果' : '旅行方案'} ref={documentArea}>
               <article>
                 <TripHeading
                   key={preview?.version.revision ?? revision}
@@ -333,12 +335,8 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                 {!tickets && <TripNavigation page={page} area={documentArea} onJump={jumpTo} />}
                 <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
               </article>
-            ) : (
-              <Waiting task={task} />
-            )}
-          </section>
+            </section>
 
-          {(page || busy) && (
             <footer className="plan-bar">
               {busy ? (
                 <>
@@ -374,7 +372,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
               ) : (
                 <>
                   <div className="plan-info">
-                    {page && <BudgetShortcut page={page} onJump={jumpTo} />}
+                    <BudgetShortcut page={page} onJump={jumpTo} />
                     <span className="plan-state">
                       {pending ? (
                         <>
@@ -425,8 +423,8 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                 </>
               )}
             </footer>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {panel === 'history' && (

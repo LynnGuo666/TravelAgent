@@ -135,21 +135,23 @@ export function Conversation({
 
   return (
     <aside className="conversation" aria-label={title}>
-      <div className="conversation-title">
-        <h2>{title}</h2>
-        {page && !outlineOnly && (
-          <Button
-            variant="light"
-            color="primary"
-            type="button"
-            className="button"
-            onPress={() => setShowContents((value) => !value)}
-            aria-expanded={showContents}
-          >
-            {showContents ? <ChevronUp size={16} /> : <List size={16} />}目录
-          </Button>
-        )}
-      </div>
+      {page && (
+        <div className="conversation-title">
+          <h2>{title}</h2>
+          {!outlineOnly && (
+            <Button
+              variant="light"
+              color="primary"
+              type="button"
+              className="button"
+              onPress={() => setShowContents((value) => !value)}
+              aria-expanded={showContents}
+            >
+              {showContents ? <ChevronUp size={16} /> : <List size={16} />}目录
+            </Button>
+          )}
+        </div>
+      )}
       {page && (outlineOnly || showContents) ? (
         <div className="conversation-scroll">
           {trip.demo && !preview && (
@@ -278,7 +280,7 @@ export function Conversation({
               }}
             />
             <div className="send-bar">
-              {busy && <small>完成后可继续发送</small>}
+              {busy && <small>{page ? '完成后可继续发送' : '可稍后用原链接查看'}</small>}
               {busy ? (
                 <Button
                   variant="bordered"

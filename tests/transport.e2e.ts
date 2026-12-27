@@ -56,6 +56,10 @@ test('只说目的地，补充后查高铁，再在原页扩展行程', async ({
   await page.getByRole('button', { name: '发送', exact: true }).click()
   const log = page.getByRole('log')
   await expect(log).toContainText('什么时候去，有什么打算')
+  await expect(page.getByText('什么时候去，有什么打算？', { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: '收起侧边栏' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '历史版本' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '工作区', includeHidden: true })).toHaveCount(0)
   const url = page.url()
   const chat = page.getByLabel('给旅笺发消息')
   const send = page.getByRole('button', { name: '发送消息' })
@@ -65,6 +69,7 @@ test('只说目的地，补充后查高铁，再在原页扩展行程', async ({
   const tickets = page.getByRole('region', { name: '查票结果' })
   await expect(tickets.locator('.tj-option-pick')).toContainText('G100')
   await expect(tickets.locator('[data-travel-block]')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '历史版本' })).toBeVisible()
   await expect(log.getByText(answer, { exact: true })).toBeVisible()
   await expect(page).toHaveURL(url)
 

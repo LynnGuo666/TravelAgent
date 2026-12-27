@@ -1,9 +1,7 @@
-import type { Page, Task } from '@travel/domain'
+import type { Page } from '@travel/domain'
 import { Button } from '@heroui/react'
 import { useId, useState } from 'react'
 import { CalendarDays, ChevronDown, GitCompareArrows, MapPin, Users } from 'lucide-react'
-import { isTerminal } from '@travel/sdk'
-import { Spinner } from './primitives'
 
 type HeadingProps = {
   page: Page
@@ -87,27 +85,5 @@ export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) 
         </div>
       )}
     </header>
-  )
-}
-
-export function Waiting({ task }: { task: Task | null }) {
-  const active = task && !isTerminal(task.status)
-  const title = {
-    queued: '已收到你的消息',
-    running: '正在为你查询',
-    needs_input: '再告诉我一点细节',
-    completed: '暂无结果',
-    cancelled: '已停止',
-    failed: '暂时没能完成',
-  }
-  return (
-    <div className="waiting" role="status">
-      <div className="waiting-view">
-        {active && <Spinner />}
-        <h1>{task ? title[task.status] : '等待回复'}</h1>
-        <p>{task?.error || task?.reply || task?.progress || '结果将在这里呈现。'}</p>
-        {active && <small>可稍后在「我的行程」查看。</small>}
-      </div>
-    </div>
   )
 }
