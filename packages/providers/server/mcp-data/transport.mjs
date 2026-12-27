@@ -151,7 +151,7 @@ function priorityRank(order, provider) {
   return index < 0 ? 99 : index;
 }
 
-export async function searchTransport(input, credentials = {}, providers = createRequestProviders(credentials)) {
+export async function searchTransport(input, credentials = {}, providers = createRequestProviders(credentials), policy) {
   const originCity = city(input.originCity, '出发城市');
   const destination = city(input.destination, '目的地');
   const startDate = date(input.startDate);
@@ -163,8 +163,10 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const returnDate = oneWay ? null : hasReturnDate ? date(input.returnDate) : addDays(startDate, requestedDays - 1);
   if (returnDate && returnDate < startDate) throw new Error('返程日期不能早于出发日期');
   const spanDays = oneWay ? 1 : Math.round((Date.parse(`${returnDate}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86400000) + 1;
-  const priorities = input.priorities ?? {};
-  if (typeof priorities !== 'object' || Array.isArray(priorities)) throw new Error('优先级格式无效');
+  const requested = input.priorities ?? {};
+  if (typeof requested !== 'object' || Array.isArray(requested)) throw new Error('优先级格式无效');
+  const priorities = { ...requested, ...policy?.priorities };
+  const trainPolicy = policy?.priorities.trains;
   const kinds = travelTypes(input.travelTypes);
   const sortBy = input.sortBy == null ? '' : String(input.sortBy);
   if (sortBy && !SORT_FIELDS.has(sortBy)) throw new Error('排序方式无效');
@@ -189,8 +191,11 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const selected = input.sources;
   if (selected !== undefined && (!Array.isArray(selected) || !selected.length ||
     !selected.every(source => ['flyai', 'tuniu', 'duffel', 'rail12306'].includes(source)))) throw new Error('交通数据源无效');
-  const useSource = provider => selected ? selected.includes(provider) : provider !== 'duffel';
+  const useSource = provider => !policy?.disabled.includes(provider) && (selected ? selected.includes(provider) : provider !== 'duffel');
   const status = providers.providerAvailability();
+  for (const id of policy?.disabled || []) {
+    if (status[id]) status[id].disabled = true;
+  }
   const directions = [
     { direction: 'outbound', from: originCity, to: destination, day: startDate },
     ...(oneWay ? [] : [{ direction: 'return', from: destination, to: originCity, day: returnDate }]),
@@ -204,7 +209,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
   ].filter(source => kinds.includes('flight') && typeof source.fn === 'function' && status[source.provider]?.configured && useSource(source.provider))
     .sort((a, b) => priorityRank(priorities.flights, a.provider) - priorityRank(priorities.flights, b.provider));
 
-  // 火车只在 12306 不可用（未配置或查询失败）时，才回退飞猪/途牛。
+  // 默认仍由 12306 提供车次，失败时并行回退两个 OTA。
   const trainFallbacks = [
     { provider: 'flyai', kind: 'train', fn: providers.searchFlyaiTransport },
     { provider: 'tuniu', kind: 'train', fn: providers.searchTuniuTransport },
@@ -214,16 +219,19 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const railConfigured = kinds.includes('train') && typeof providers.searchRailTickets === 'function' && status.rail12306?.configured && useSource('rail12306');
   const railSource = { provider: 'rail12306', kind: 'train' };
 
-  const primaryTasks = [
-    ...flightSources.flatMap(source => directions.map(direction => toTask(source, direction))),
-    ...(railConfigured ? directions.map(direction => toTask(railSource, direction)) : []),
-    ...(selected ? trainFallbacks.flatMap(source => directions.map(direction => toTask(source, direction))) : []),
-  ];
+  const rail = railConfigured ? [railSource] : [];
+  const trains = [...rail, ...trainFallbacks];
+  if (trainPolicy) trains.sort((a, b) => priorityRank(priorities.trains, a.provider) - priorityRank(priorities.trains, b.provider));
+  // 显式指定来源时在启用范围内并查。自动选择时按管理端顺序逐段回退。
+  const rounds = selected ? [trains] : trainPolicy ? trains.map(source => [source]) : [rail, trainFallbacks];
 
   const warnings = new Set();
   for (const name of selected || []) {
-    if (!status[name]?.configured) warnings.add(`${name} 未配置，无法查询`);
+    if (policy?.disabled.includes(name)) warnings.add(`${name} 已禁用，无法查询`);
+    else if (!status[name]?.configured) warnings.add(`${name} 未配置，无法查询`);
   }
+  if (kinds.includes('flight') && !flightSources.length) warnings.add('航班没有已启用且可用的数据源，不能推断为无票');
+  if (kinds.includes('train') && !trains.length) warnings.add('火车没有已启用且可用的数据源，不能推断为无票');
   const results = new Map();
   async function runTasks(tasks) {
     let cursor = 0;
@@ -253,22 +261,28 @@ export async function searchTransport(input, credentials = {}, providers = creat
     }));
   }
 
-  await runTasks(primaryTasks);
-
-  const fallbackTasks = [];
-  const railFailed = [];
-  if (!selected && kinds.includes('train')) {
-    for (const direction of directions) {
-      const key = `${railSource.provider}.${railSource.kind}.${direction.direction}`;
-      if (!railConfigured || results.get(key)?.error || results.get(key)?.partial === 'direct') {
-        railFailed.push(direction.direction);
-        for (const source of trainFallbacks) fallbackTasks.push(toTask(source, direction));
-      }
+  const executed = [...flightSources, ...(rounds[0] || [])].flatMap(source => directions.map(direction => toTask(source, direction)));
+  await runTasks(executed);
+  let pending = directions;
+  for (let i = 1; i < rounds.length && kinds.includes('train'); i++) {
+    const previous = rounds[i - 1][0];
+    pending = pending.filter(direction => {
+      const result = previous && results.get(toTask(previous, direction).key);
+      return !result || result.error || result.partial === 'direct' || (trainPolicy && !result.offers.length);
+    });
+    if (!pending.length) break;
+    const tasks = pending.flatMap(direction => rounds[i].map(source => toTask(source, direction)));
+    const legs = pending.map(item => item.direction === 'outbound' ? '去程' : '返程').join('、');
+    if (trainPolicy) {
+      warnings.add(`${previous.provider} 火车查询未取得完整结果（${legs}），已回退 ${rounds[i][0].provider}`);
+    } else {
+      const names = rounds[i].map(source => source.provider === 'flyai' ? '飞猪' : '途牛').join('/');
+      warnings.add(`12306 火车不可用（${legs}），${names ? '已回退' + names : '没有可用的 OTA 回退来源'}`);
     }
+    await runTasks(tasks);
+    executed.push(...tasks);
   }
-  await runTasks(fallbackTasks);
 
-  const executed = [...primaryTasks, ...fallbackTasks];
   const ok = executed.some(task => {
     const result = results.get(task.key);
     return result && !result.error && (result.partial !== 'direct' || result.offers.length > 0);
@@ -305,12 +319,6 @@ export async function searchTransport(input, credentials = {}, providers = creat
         ...(task.kind === 'train' && !offer.stops ? { trainCategory: trainCategory(offer.trainNumber, task.day) } : {}),
         ...(rank < 99 ? { priorityRank: rank } : {}) })));
     }
-  }
-  if (railFailed.length) {
-    const directionsText = railFailed.map(item => item === 'outbound' ? '去程' : '返程').join('、');
-    warnings.add(trainFallbacks.length
-      ? `12306 火车不可用（${directionsText}），已回退飞猪/途牛`
-      : `12306 火车不可用（${directionsText}），没有可用的 OTA 回退来源`);
   }
   const currencies = new Set([...output.outboundFlights, ...output.returnFlights, ...output.outboundTrains, ...output.returnTrains]
     .map(offer => offer.currency).filter(Boolean));

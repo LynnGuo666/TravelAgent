@@ -47,7 +47,7 @@ export function normalizeMapkitDirection(payload, mode) {
   };
 }
 
-// MapKit 的三个补齐工具和 directions 一样，只在 auto 且高德失败时兜底。
+// 自动选择时按本次工具集的供应商顺序执行回退。
 // 字段对齐高德的结构，调用方不用区分来源；来源写进 provider / fallbackFrom。
 export function normalizeMapkitGeocode(payload, address) {
   const results = Array.isArray(payload?.results) ? payload.results : [];
@@ -156,13 +156,15 @@ const defaultProviders = {
 // auto 模式的通用兜底骨架：按 preferred 顺序依次尝试，全部失败时把每个来源的错误合并抛出。
 // 成功时补 fallbackFrom / fallbackError，前端用同一个 badge 展示。
 // call 是 provider → 调用函数的映射；mapkit / osm 额外要求可用性检查。
-async function withFallback({ preferred, call, available = {}, normalize = value => value }) {
+async function withFallback({ preferred, call, available = {}, direction = false }) {
+  if (!preferred.length) throw new Error('没有已启用且支持该查询的地图来源');
   const failures = [];
   const finish = value => ({
     ...value,
     ...(failures.length ? {
       fallbackFrom: failures.map(item => item.provider).join(' → '),
       fallbackError: failures.map(item => item.error).join('; ').slice(0, 240),
+      ...(direction ? Object.fromEntries(failures.map(item => [`${item.provider}Error`, item.error])) : {}),
     } : {}),
   });
 
@@ -174,7 +176,7 @@ async function withFallback({ preferred, call, available = {}, normalize = value
     const fn = call[provider];
     if (!fn) continue;
     try {
-      return finish(normalize(await fn(), provider));
+      return finish(await fn());
     } catch (error) {
       failures.push({ provider, error: String(error?.message || `${LABELS[provider]}查询失败`).slice(0, 160) });
     }
@@ -186,16 +188,14 @@ async function withFallback({ preferred, call, available = {}, normalize = value
 
 const LABELS = { amap: '高德', mapkit: 'MapKit', osm: 'OSM' };
 
-export function createMapHandlers(providers = defaultProviders) {
+export function createMapHandlers(providers = defaultProviders, policy) {
   const mapkitAvailableNow = () => (typeof providers.mapkit?.available === 'function' ? providers.mapkit.available() : false);
   const osmAvailableNow = () => Boolean(providers.osm);
-  // auto 的顺序：高德 → MapKit → OSM。OSM 是免密钥兜底，前两个都不可用时至少还能出结果。
-  // 注意坐标系不通用：amap 是 GCJ-02，mapkit/osm 是 WGS-84，响应里都会带 coordinateSystem。
-  const preferredFor = provider =>
-    (provider === 'amap' ? ['amap']
-      : provider === 'mapkit' ? ['mapkit']
-        : provider === 'osm' ? ['osm']
-          : ['amap', 'mapkit', 'osm']);
+  const preferredFor = (provider, defaults = ['amap', 'mapkit', 'osm']) => {
+    if (provider === 'auto') return policy?.priorities.map ?? defaults;
+    if (policy?.disabled.includes(provider)) throw new Error(`${LABELS[provider]} 地图来源已禁用`);
+    return [provider];
+  };
 
   return {
     travel_map_geocode: async (input, credentials = {}) => {
@@ -257,66 +257,40 @@ export function createMapHandlers(providers = defaultProviders) {
         ? input.waypoints.slice(0, 16).map((item, index) => pointOf(item, `途经点 ${index + 1}`))
         : [];
 
+      const order = preferredFor(provider, ['mapkit', 'amap', 'osm']);
       if (provider === 'mapkit' && (mode === 'transit' || mode === 'bicycling')) {
-        throw new Error('MapKit 不支持公交/骑行；请用 provider=amap 或 auto');
+        throw new Error('MapKit 不支持公交/骑行，请用 auto 尝试其他已启用地图');
       }
       if (provider === 'mapkit' && waypoints.length) throw new Error('MapKit 不支持途经点');
 
-      // OSM 只支持四类出行方式，且不支持途经点（OSRM 支持，但这里保持和其他 provider 一致的约束）
-      if (provider === 'osm') {
-        if (!providers.osm) throw new Error('OSM 未启用');
-        return { ok: true, ...(await providers.osm.directions(mode, origin, destination)) };
-      }
-
-      const wantsMapkit = provider === 'mapkit'
-        || (provider === 'auto' && (mode === 'driving' || mode === 'walking') && waypoints.length === 0);
-
-      let mapkitError = null;
-      if (wantsMapkit) {
-        if (!providers.mapkit.available()) {
-          if (provider === 'mapkit') throw new Error('MapKit 未构建：先运行 npm run build:mapkit');
-        } else {
-          try {
-            const payload = await providers.mapkit.directions({
-              fromLatitude: origin.lat,
-              fromLongitude: origin.lng,
-              toLatitude: destination.lat,
-              toLongitude: destination.lng,
-              mode: mode === 'driving' ? 'automobile' : 'walking',
-              includeGeometry: input.includeGeometry === true,
-            });
-            return { ok: true, ...normalizeMapkitDirection(payload, mode) };
-          } catch (error) {
-            if (provider === 'mapkit') throw error;
-            mapkitError = String(error?.message || 'MapKit 查询失败').slice(0, 160);
-          }
-        }
-      }
-
-      // 高德失败后，auto 还要再退一层到 OSM（免密钥，Linux 上唯一稳定可用的）
-      let amapError = null;
-      try {
-        const result = await providers.amap.directions(mode, origin, destination, {
-          city: input.city ? city(input.city, '公交城市') : '',
-          cityd: input.cityd ? city(input.cityd, '目的城市') : '',
-          waypoints,
-          strategy: input.strategy === undefined || input.strategy === null ? undefined : integer(input.strategy, '策略', 0, 20),
-          credentials,
-        });
-        return { ok: true, ...result, ...(mapkitError ? { fallbackFrom: 'mapkit', mapkitError } : {}) };
-      } catch (error) {
-        if (provider === 'amap' || !providers.osm) throw error;
-        amapError = String(error?.message || '高德查询失败').slice(0, 160);
-      }
-
-      const osmResult = await providers.osm.directions(mode, origin, destination);
-      return {
-        ok: true,
-        ...osmResult,
-        fallbackFrom: [mapkitError ? 'mapkit' : null, 'amap'].filter(Boolean).join(' → '),
-        ...(mapkitError ? { mapkitError } : {}),
-        amapError,
-      };
+      if (provider === 'osm' && waypoints.length) throw new Error('OSM 不支持途经点');
+      const preferred = order.filter(id => {
+        if (id === 'mapkit') return !waypoints.length && (mode === 'driving' || mode === 'walking') && mapkitAvailableNow();
+        if (id === 'osm') return !waypoints.length && osmAvailableNow();
+        return true;
+      });
+      if (!preferred.length && provider === 'mapkit') throw new Error('MapKit 未构建：先运行 npm run build:mapkit');
+      return { ok: true, ...(await withFallback({
+        preferred, direction: true,
+        call: {
+          amap: () => providers.amap.directions(mode, origin, destination, {
+            city: input.city ? city(input.city, '公交城市') : '',
+            cityd: input.cityd ? city(input.cityd, '目的城市') : '',
+            waypoints,
+            strategy: input.strategy === undefined || input.strategy === null ? undefined : integer(input.strategy, '策略', 0, 20),
+            credentials,
+          }),
+          mapkit: async () => normalizeMapkitDirection(await providers.mapkit.directions({
+            fromLatitude: origin.lat,
+            fromLongitude: origin.lng,
+            toLatitude: destination.lat,
+            toLongitude: destination.lng,
+            mode: mode === 'driving' ? 'automobile' : 'walking',
+            includeGeometry: input.includeGeometry === true,
+          }), mode),
+          osm: () => providers.osm.directions(mode, origin, destination),
+        },
+      })) };
     },
   };
 }

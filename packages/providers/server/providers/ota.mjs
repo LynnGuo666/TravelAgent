@@ -22,12 +22,14 @@ async function searchTuniuTickets(placeName, visitDate, runner) {
   return searchTuniuTickets(placeName, visitDate, runner);
 }
 
-export async function searchAttractionProducts(city, places, runner, tuniuConfigured = providerAvailability().tuniu.configured) {
-  const targets = places.slice(0, 7);
-  const jobs = targets.flatMap(place => [
-    { place, sourceId: 'flyai', promise: searchFlyaiAttractions(city, place.name, runner) },
-    ...(tuniuConfigured ? [{ place, sourceId: 'tuniu', promise: searchTuniuTickets(place.name, place.visitDate, runner) }] : []),
-  ]);
+export async function searchAttractionProducts(city, places, runner,
+  tuniuConfigured = providerAvailability().tuniu.configured, sources = ['flyai', 'tuniu']) {
+  const enabled = sources.filter(id => id === 'flyai' || (id === 'tuniu' && tuniuConfigured));
+  const jobs = places.slice(0, 7).flatMap(place => enabled.map(sourceId => ({
+    place, sourceId, promise: sourceId === 'flyai'
+      ? searchFlyaiAttractions(city, place.name, runner)
+      : searchTuniuTickets(place.name, place.visitDate, runner),
+  })));
   const responses = await Promise.allSettled(jobs.map(job => job.promise));
   if (jobs.length && responses.every(item => item.status === 'rejected')) throw responses[0].reason;
   const canonical = name => {
