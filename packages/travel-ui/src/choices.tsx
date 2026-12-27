@@ -79,6 +79,10 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   const { quote } = option
   const route = journey(option)
   const hasPrice = block.kind !== "plan" && block.kind !== "other" || !!quote
+  // Keep missing or unverified prices and their explanations in the main card.
+  // Never try to extract a nightly rate by parsing the supplier's prose.
+  const showDetails = block.kind === "stay" && quote?.basis === "stay" && quote.status === "quoted" &&
+    quote.amount != null && !!quote.date && !!quote.nights && !!quote.note
   return (
     <div className="tj-option" data-selected={selected}>
       <label className="tj-option-pick">
@@ -100,9 +104,18 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
           {option.subtitle && <span className="tj-subtitle">{option.subtitle}</span>}
           {option.description && <span className="tj-note">{option.description}</span>}
           {quote && <QuoteSource quote={quote} departureDate={route.from?.date} />}
-          {quote?.note && <span className="tj-price-note">{quote.note}</span>}
+          {quote?.note && !showDetails && <span className="tj-price-note">{quote.note}</span>}
         </span>
       </label>
+      {showDetails && (
+        <details className="tj-stay-details">
+          <summary>
+            <span><span className="tj-sr">{option.title} </span>核价详情 <ChevronDown size={14} aria-hidden /></span>
+            多间房请另核总价
+          </summary>
+          <p className="tj-price-note">{quote.note}</p>
+        </details>
+      )}
       {(option.point || href) && (
         <div className="tj-option-links">
           {option.point && <LocationLink point={option.point} from={selected && block.kind === "stay" ? "住宿" : undefined} />}

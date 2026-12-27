@@ -55,6 +55,31 @@ describe("页面消费统一行程数据", () => {
     expect(html).toContain("查询价小计</span><strong>¥217")
     expect(html).not.toContain("¥434")
   })
+  it("整段酒店核价说明在单选框外完整展开，卡面保留合计、来源和多间房提醒", () => {
+    const note = "每晚参考价 108.5 CNY · 2晚总价 217 CNY · 需提前一天确认"
+    const html = render([{
+      type: "choices", id: "hotel", title: "住宿", kind: "stay",
+      options: [{ id: "lake", title: "湖边酒店", quote: { ...quote, note }, url: "https://example.test/hotel" }],
+    }], true)
+    const [card, rest] = html.split("</label>")
+    expect(card).toMatch(/¥217.*2 晚合计.*酒店示例.*14:02 北京时间/)
+    expect(card).not.toContain("<details")
+    expect(rest).toContain('<details class="tj-stay-details"><summary>')
+    expect(rest).toMatch(/核价详情.*多间房请另核总价.*<\/summary>/)
+    expect(rest).toContain(note)
+    expect(rest).toMatch(/<\/details>.*查看来源/)
+  })
+  it("缺价、错日及信息不全的住宿保留原文提示，无须展开", () => {
+    const html = render([{
+      type: "choices", id: "hotel", title: "住宿", kind: "stay", options: [
+        { id: "missing", title: "山庄", quote: { ...quote, amount: null, status: "unverified", note: "未返回总价" } },
+        { id: "wrong", title: "旅舍", quote: { ...quote, status: "unverified", note: "价格对应其他日期" } },
+        { id: "unknown", title: "客栈", quote: { ...quote, nights: undefined, note: "未返回入住晚数" } },
+      ],
+    }])
+    expect(html).not.toContain("<details")
+    for (const text of ["未返回总价", "价格对应其他日期", "未返回入住晚数"]) expect(html).toContain(text)
+  })
   it("区间起价、旧报价不参与预算，报价日期清晰可见", () => {
     const html = render([
       {

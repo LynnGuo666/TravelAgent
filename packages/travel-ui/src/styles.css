@@ -28,7 +28,7 @@
   padding: 0;
   background: transparent;
 }
-.tj-page :where(button, a, select):focus-visible, .tj-map :where(button, a, select, .tj-pin):focus-visible,
+.tj-page :where(button, a, select, summary):focus-visible, .tj-map :where(button, a, select, .tj-pin):focus-visible,
 .tj-check input:focus-visible + span, .tj-option-pick:has(input:focus-visible) {
   outline: 2px solid var(--tj-pine);
   outline-offset: 2px;
@@ -197,6 +197,34 @@
 .tj-quoted { font-weight: 550; color: var(--tj-pine); }
 .tj-verify { font-weight: 550; color: var(--tj-orange); }
 .tj-price-note { display: block; margin-top: 4px; color: var(--tj-muted); font-size: 12px; white-space: pre-line; }
+.tj-option-pick:has(+ .tj-stay-details) { padding-bottom: 0; }
+.tj-stay-details { margin: 0 20px 12px 51px; }
+.tj-stay-details:has(+ .tj-option-links) { margin-bottom: 0; }
+.tj-stay-details + .tj-option-links { margin-top: 0; }
+.tj-stay-details summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-height: 32px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--tj-muted);
+  font-size: 12px;
+}
+.tj-stay-details summary::-webkit-details-marker { display: none; }
+.tj-stay-details summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--tj-pine);
+  font-size: 13px;
+}
+.tj-stay-details[open] svg { transform: rotate(180deg); }
+.tj-stay-details .tj-price-note { margin: 0 0 6px; }
+@media (pointer: coarse) {
+  .tj-stay-details summary { min-height: 42px; }
+}
 .tj-expand {
   display: flex;
   align-items: center;
@@ -327,6 +355,7 @@
   .tj-prose { font-size: 14px; }
   .tj-option-pick { padding: 13px 12px; gap: 9px; }
   .tj-option-links { padding-left: 39px; }
+  .tj-stay-details { margin-inline: 39px 12px; }
   .tj-offer-name strong { font-size: 15px; }
   .tj-offer-name { gap: 1px 7px; }
   .tj-price strong { font-size: 16px; }
@@ -357,6 +386,8 @@
   .tj-page * { transition: none !important; }
 }
 @media print {
+  .tj-stay-details::details-content { content-visibility: visible; }
+  .tj-stay-details summary svg { display: none; }
   .tj-option, .tj-stop, .tj-map, .tj-budget-row { break-inside: avoid; }
   .tj-heading { break-after: avoid; }
   .tj-map .tj-map-actions, .tj-locate, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }
