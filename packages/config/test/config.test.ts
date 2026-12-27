@@ -1,0 +1,27 @@
+import { expect, it } from 'vitest'
+import { settings, loadModelKey } from '../src/index.js'
+it('默认只监听本机，外部部署需要显式安全配置', () => {
+  expect(settings({}).host).toBe('127.0.0.1')
+  expect(() => settings({ TRAVEL_HOST: '0.0.0.0' })).toThrow()
+  expect(() => settings({ TRAVEL_PUBLIC_URL: 'http://outside.example' })).toThrow()
+  const env = {
+    TRAVEL_PUBLIC_URL: 'https://travel.example/',
+    TRAVEL_API_KEY: 'A'.repeat(32),
+    TRAVEL_HOST: '0.0.0.0',
+  }
+  expect(settings(env).base).toBe('https://travel.example')
+})
+it('直接提供的凭据优先于别名且与服务密钥隔离', () => {
+  const env = {
+    TRAVEL_AI_API_KEY: 'model',
+    TRAVEL_AI_KEY_ENV: 'ALIAS',
+    ALIAS: 'alias',
+    TRAVEL_API_KEY: 'api',
+  }
+  loadModelKey(env)
+  expect(env.TRAVEL_AI_API_KEY).toBe('model')
+  env.TRAVEL_AI_API_KEY = ''
+  loadModelKey(env)
+  expect(env.TRAVEL_AI_API_KEY).toBe('alias')
+  expect(env.TRAVEL_API_KEY).toBe('api')
+})
