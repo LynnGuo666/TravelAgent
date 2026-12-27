@@ -16,7 +16,8 @@ function itinerary(o: Option) {
   if (!o.transportMode || !o.departureAt || !o.arrivalAt) return
   return JSON.stringify([o.transportMode, o.title, o.departureAt, o.arrivalAt,
     o.transportLeg?.originCity, o.transportLeg?.destinationCity,
-    o.transportMode === 'train' ? [o.origin, o.destination, o.subtitle] : undefined,
+    o.transportMode === 'train' ? [o.origin, o.destination, o.subtitle,
+      ...(o.tags?.filter(tag => /换乘|同车分段|换站/.test(tag)) ?? [])] : undefined,
     o.separateTickets, o.flightSegments?.map(s => [s.flightNumber, s.departureAt, s.arrivalAt])])
 }
 

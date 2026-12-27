@@ -21,6 +21,45 @@ function group(id: string, ...refs: string[]) {
 const page = { title: '京沪差旅', reply: '已查到可选班次' }
 
 describe('交通凭据', () => {
+  it('同车分段显示停站分钟，保留两处可选分票站，不把它们合并或标作换车', () => {
+    const book = new EvidenceBook()
+    const outboundTrains = ['济南西', '南京南'].map(station => ({
+      ...train, trainNumber: 'G1 → G1', arrivalAt: '2027-01-05T15:10:00', stops: 1,
+      transfer: { station, sameStation: true },
+      trainSegments: [
+        { trainNumber: 'G1', destination: station, arrivalAt: '2027-01-05T12:10:00' },
+        { trainNumber: 'G1', origin: station, departureAt: '2027-01-05T12:12:00' },
+      ],
+    }))
+    book.collect('travel_search_transport', query, { outboundTrains })
+    const result = composePage({ ...page, blocks: [group('out', 'q1.1')] }, null, book, now)
+    expect(result.page?.blocks[0]).toMatchObject({
+      options: ['济南西', '南京南'].map(station => ({ tags: [station + '同车分段 · 停留 2 分钟'] })),
+    })
+    expect(book.review('q1', '南京南').items).toHaveLength(1)
+    expect(book.snapshot()[0]?.sample[0]?.via).toEqual(['南京南同车分段 · 停留 2 分钟'])
+  })
+
+  it('按当地日期计算跨夜换站间隔，缺少时刻时仅取来源明确提供的分钟', () => {
+    const book = new EvidenceBook()
+    const cross = { ...train, stops: 1, trainNumber: 'G1 → G2', arrivalAt: '2027-01-06T08:00:00' }
+    book.collect('travel_search_transport', query, { outboundTrains: [
+      { ...cross, transfer: { station: '南京南', sameStation: false, sameTrain: false }, trainSegments: [
+        { destination: '南京南', arrivalAt: '2027-01-05T23:50:00' },
+        { origin: '南京', departureAt: '2027-01-06T01:05:00' },
+      ] },
+      { ...cross, transfer: { station: '蚌埠南', sameStation: true, waitTime: '01:10' } },
+      { ...cross, transfer: { station: '滁州', sameStation: true, sameTrain: true, waitTime: '2分钟' } },
+      { ...cross, transfer: { station: '南京南', waitTime: '30分钟' }, trainSegments: [
+        { destination: '南京南', arrivalAt: '2027-01-06T01:05:00' },
+        { origin: '南京南', departureAt: '2027-01-05T23:50:00' },
+      ] },
+    ] })
+    expect(book.review('q1').items?.map(o => o.tags)).toEqual([
+      ['南京南 → 南京换站 · 75 分钟'], ['蚌埠南换乘 · 70 分钟'], ['滁州同车分段 · 停留 2 分钟'], ['南京南换乘 · 时间待核'],
+    ])
+  })
+
   it('收尾摘要始终标明出发和到达，即使票源只提供一个时间', () => {
     const book = new EvidenceBook()
     book.collect('travel_search_transport', query, {

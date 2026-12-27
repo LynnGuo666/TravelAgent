@@ -176,6 +176,44 @@ function matchesFlight(row: Row, args: Row) {
   })
 }
 
+// Domestic train clocks share a time zone. Use their calendar dates as well
+// as the time of day, independently of the server's time zone and DST.
+function trainWait(arrival: unknown, departure: unknown, fallback: unknown) {
+  function minute(at: unknown) {
+    if (typeof at !== 'string' || !date(at) || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(at)) return
+    return Date.parse(at + 'Z') / 60000
+  }
+  const from = minute(arrival), to = minute(departure)
+  if (from != null && to != null) return to >= from ? to - from : undefined
+  const wait = short(fallback, 30).replace(/\s/g, '')
+  const clock = /^(\d{1,3}):([0-5]\d)$/.exec(wait)
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2])
+  const duration = /^(?:(\d{1,3})小时)?(\d{1,5})分钟?$/.exec(wait)
+  if (duration) return Number(duration[1] ?? 0) * 60 + Number(duration[2])
+}
+
+function trainConnections(row: Row) {
+  const transfer = isRow(row.transfer) ? row.transfer : undefined
+  const legs = Array.isArray(row.trainSegments) ? row.trainSegments : []
+  if ((!transfer && legs.length < 2) || legs.length > 18 || !legs.every(isRow)) return []
+  // Do not apply a single summary station or time to several connections.
+  const summary = legs.length <= 2 ? transfer : undefined
+  const tags: string[] = []
+  for (let i = 0; i < Math.max(1, legs.length - 1); i++) {
+    const previous = legs[i], next = legs[i + 1]
+    const station = short(previous?.destination, 75) || short(summary?.station, 75)
+    const onward = short(next?.origin, 75)
+    const changed = station && onward ? station !== onward : summary?.sameStation === false
+    const same = !changed && (typeof summary?.sameTrain === 'boolean' ? summary.sameTrain :
+      !!previous?.trainNumber && previous.trainNumber === next?.trainNumber && !!station && station === onward)
+    const location = changed && station && onward ? station + ' → ' + onward : station || onward
+    const label = location + (changed ? '换站' : same ? '同车分段' : '换乘')
+    const minutes = trainWait(previous?.arrivalAt, next?.departureAt, summary?.waitTime)
+    tags.push(label + (minutes == null ? ' · 时间待核' : (same ? ' · 停留 ' : ' · ') + minutes + ' 分钟'))
+  }
+  return tags
+}
+
 function asEvidence(
   kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string, transport?: Transport,
 ): Evidence | undefined {
@@ -199,7 +237,8 @@ function asEvidence(
   if (kind === 'ticket' && rows(args.places).length && !quote?.visitDate) return
   const tags: string[] = []
   if (kind === 'transport') {
-    if (!multi && typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
+    if (transport?.transportMode === 'train') tags.push(...trainConnections(row))
+    if (!multi && !tags.length && typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
     if (typeof row.seatsAvailable === 'number') tags.push('余 ' + row.seatsAvailable + ' 张')
   }
   const parsed = OptionSchema.safeParse({
@@ -247,6 +286,7 @@ function brief({ ref, kind, option: o }: Entry) {
   return {
     ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
     transportMode: o.transportMode, durationMinutes: o.durationMinutes,
+    ...(o.transportMode === 'train' && o.tags?.some(tag => /换乘|同车分段|换站/.test(tag)) && { via: o.tags }),
     ...(o.flightSegments && { via: o.flightSegments.slice(0, -1).map(s => s.destination) }),
     price: q ? [q.amount ?? '待查', q.currency, q.basis, q.status, q.source, q.date,
       q.visitDate ? '游玩日' + q.visitDate : '', q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
