@@ -271,7 +271,9 @@ export class EvidenceBook {
     for (const group of groups) this.groups.push({ ...group, queryId: search.id })
     const perGroup = Math.max(3, Math.floor(12 / (groups.length || 1)))
     return {
-      ok: true, queryId: search.id, observedAt, count: search.entries.length,
+      ok: true, queryId: search.id, count: search.entries.length,
+      // Match the agent clock near midnight. Persist the original instant on the quote.
+      observedAt: new Date(Date.parse(observedAt) + 8 * 3600_000).toISOString().replace('Z', '+08:00'),
       warnings: stringList(output.warnings), provider: short(output.provider) || undefined,
       address: short(output.address) || undefined, fallbackFrom: short(output.fallbackFrom) || undefined,
       sources: isRow(output.providerStatus) ? Object.entries(output.providerStatus)

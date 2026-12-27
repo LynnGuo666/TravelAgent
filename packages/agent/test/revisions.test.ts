@@ -37,6 +37,16 @@ function initial() {
 }
 
 describe('日期、房价与行程增量更新', () => {
+  it('模型获取北京时间的查询日期，报价仍保留同一 UTC 时刻与当地入住日', () => {
+    const book = new EvidenceBook()
+    const iso = '2026-12-27T18:30:00.000Z'
+    const report = book.collect('travel_search_stays', { checkInDate: dates.startDate, stayNights: 2 }, {
+      queriedAt: iso, hotels: [{ name: '西湖客栈', id: 'a', provider: '道旅', currency: 'CNY', totalPrice: 217, priceComplete: true }],
+    })
+    expect(report).toMatchObject({ observedAt: '2026-12-28T02:30:00.000+08:00' })
+    expect(book.get('q1.1')?.option.quote).toMatchObject({ observedAt: iso, date: dates.startDate })
+  })
+
   it('模型没有计费倍数字段，兼容旧版提交时清除 quantity，单人两晚总价仅计一次', () => {
     expect(JSON.stringify(internalTools.find(t => t.name === 'publish_page')!.parameters)).not.toContain('quantity')
     const book = new EvidenceBook()
