@@ -24,6 +24,64 @@ const group = { id: 'out', title: '去程', type: 'choices', kind: 'transport', 
 const draft = { title: '国航到成都', reply: '可以比较直飞和中转。', blocks: [group] }
 
 describe('可比较的多段机票', () => {
+  it('只标一班推荐时仍展示样本外所有匹配项，重复报价合并后保留选中项，明确限量才截短', () => {
+    const book = new EvidenceBook()
+    const candidates = Array.from({ length: 18 }, (_, i) => ({ ...nonstop, flightNumber: 'CA' + (2700 + i),
+      flightSegments: [{ ...nonstop.flightSegments[0], flightNumber: 'CA' + (2700 + i) }] }))
+    const result = search(book, '长春', '成都', ...candidates, { ...candidates[0], provider: '飞猪', totalPrice: 900, priceComplete: false })
+    expect(result).toMatchObject({ groups: [{ distinctFlights: 18, count: 19 }] })
+    expect(book.review('q1').items).toHaveLength(12)
+    const ranked = { ...group, selectedId: 'pick', options: [{ id: 'pick', ref: 'q1.19', recommended: true }] }
+    const page = composePage({ ...draft, blocks: [ranked] }, null, book, now).page!
+    const choice = page.blocks[0]!
+    if (choice.type !== 'choices') throw new Error('缺少交通列表')
+    expect(choice.options).toHaveLength(18)
+    expect(choice.options.filter(o => o.recommended)).toHaveLength(1)
+    expect(choice.options[0]).toMatchObject({ title: 'CA2700', recommended: true, quote: { amount: 1620, status: 'quoted' } })
+    const selected = choice.options[16]!
+    const picked = composePage({ reply: '改选', selections: [{ blockId: group.id, optionId: selected.id }] }, page, book, now).page!
+    const changed = { ...group, selectedId: undefined, options: [{ id: 'other', ref: 'q1.2' }] }
+    const refreshed = composePage({ ...draft, blocks: [changed] }, picked, book, now).page!
+    expect(refreshed.blocks[0]).toMatchObject({ selectedId: selected.id })
+    const limited = composePage({ ...draft, blocks: [{ ...changed, selectionOnly: true }] }, picked, book, now).page!
+    expect(limited.blocks[0]).toMatchObject({ selectedId: 'other', options: [{ title: 'CA2701' }] })
+    expect(limited.blocks[0]).not.toHaveProperty('selectionOnly')
+  })
+
+  it('允许中转时按同日实际航段补齐经北京的组合，仅使用同航司、同机场且能按时到达的航班', () => {
+    const book = new EvidenceBook()
+    function collect(originCity: string, destination: string, args: object, ...outboundFlights: unknown[]) {
+      return book.collect('travel_search_transport', { originCity, destination, startDate: day, airlineCode: 'CA', ...args },
+        { outboundFlights, queriedAt: now })
+    }
+    collect('长春', '成都', { flightMode: 'both', arriveBy: '21:30' }, nonstop)
+    collect('长春', '北京', { airlineCode: 'ca' }, first,
+      flight('CA1628', '龙嘉', '首都', '12:40', '14:40', 1240),
+      flight('CZ1001', '龙嘉', '首都', '09:00', '11:00', 700),
+      flight('CA1002', '龙嘉', '大兴', '09:00', '11:00', 680))
+    collect('北京', '成都', {}, second, flight('CA4104', '首都', '双流', '18:30', '21:30', 2340),
+      flight('CA4106', '首都', '双流', '20:30', '23:25', 2340))
+    const page = composePage({ ...draft, blocks: [{ ...group, selectedId: 'direct', options: [options[0]] }] }, null, book, now).page!
+    const choice = page.blocks[0]!
+    if (choice.type !== 'choices') throw new Error('缺少交通列表')
+    expect(choice.options.map(o => o.title)).toEqual(['CA2714', 'CA1654 · CA4196', 'CA1654 · CA4104', 'CA1628 · CA4104'])
+    expect(choice.options.map(o => o.quote?.amount)).toEqual([1620, 2450, 3930, 3580])
+  })
+
+  it('跨天、其他航司和换航司的后段不会从旧网关混入指定条件的全量结果', () => {
+    const book = new EvidenceBook()
+    const later = flight('CA2722', '龙嘉', '天府', '20:15', '00:35', 1250)
+    const wrongCarrier = flight('MU1000', '首都', '天府', '12:30', '15:30', 980)
+    const otherDay = '2027-01-09T00:35:00'
+    const result = book.collect('travel_search_transport', {
+      originCity: '长春', destination: '成都', startDate: day, airlineCode: 'CA', flightMode: 'both', arriveBy: '23:59',
+    }, { outboundFlights: [nonstop, { ...later, arrivalAt: otherDay, flightSegments: [{ ...later.flightSegments[0], arrivalAt: otherDay }] },
+      { ...first, destination: '天府', arrivalAt: wrongCarrier.arrivalAt, stops: 1, flightSegments: [...first.flightSegments, ...wrongCarrier.flightSegments] },
+      flight('MU1001', '龙嘉', '天府', '12:15', '16:30', 880)] })
+    expect(result).toMatchObject({ count: 1 })
+    expect(book.get('q1.2')).toBeUndefined()
+  })
+
   it('首批优先不同航班的完整价，同时保留跨来源检索和中转机场证据', () => {
     const book = new EvidenceBook()
     const direct = flight('CA4336', '宝安', '双流', '21:00', '23:45', 850)

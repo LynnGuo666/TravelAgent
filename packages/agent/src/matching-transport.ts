@@ -43,12 +43,15 @@ function directFlights(group: EvidenceGroup) {
   return [...flights.values()]
 }
 
-function withinWindow(option: Option, query: EvidenceGroup['query']) {
-  const departure = option.departureAt!, arrival = option.arrivalAt!
-  const start = Number(departure.slice(11, 13)) + Number(departure.slice(14, 16)) / 60
+export function withinWindow(option: Option, query: EvidenceGroup['query'], returning = false) {
+  const { departureAt: departure, arrivalAt: arrival } = option
+  const date = returning ? query.returnDate : query.startDate
+  if (date && departure && departure.slice(0, 10) !== date) return false
+  const start = departure ? Number(departure.slice(11, 13)) + Number(departure.slice(14, 16)) / 60 : NaN
   return (typeof query.earliestStartTime !== 'number' || start >= query.earliestStartTime)
     && (typeof query.latestStartTime !== 'number' || start < query.latestStartTime)
-    && (typeof query.arriveBy !== 'string' || (arrival.slice(0, 10) === departure.slice(0, 10) && arrival.slice(11, 16) <= query.arriveBy))
+    && (typeof query.arriveBy !== 'string' || (!!arrival && !!departure && arrival.slice(0, 10) === departure.slice(0, 10)
+      && /^\d{2}:\d{2}$/.test(arrival.slice(11, 16)) && arrival.slice(11, 16) <= query.arriveBy))
 }
 
 /** A reference selects one direction of one search. The model ranks options,
@@ -100,20 +103,17 @@ export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked:
     }
   }
   for (const group of groups) {
-    for (const { option } of group.entries) {
-      if (!option.departureAt || !option.arrivalAt || !withinWindow(option, group.query)) continue
-      const date = group.field.startsWith('return') ? group.query.returnDate : group.query.startDate
-      if (date && option.departureAt.slice(0, 10) !== date) continue
-      add(option)
-    }
+    for (const { option } of group.entries) add(option)
     // Only join additional legs when the agent searched for a connecting
     // route on the same airline, date and city pair. Never infer a hub.
     const { airlineCode, flightMode, startDate } = group.query
-    if (!airlineCode || !['both', 'transfer'].includes(String(flightMode)) || group.field !== 'outboundFlights') continue
+    if (!startDate || typeof airlineCode !== 'string' || !['both', 'transfer'].includes(String(flightMode)) || group.field !== 'outboundFlights') continue
     const route = group.entries[0]?.option.transportLeg
     if (!route) continue
+    // The default flight search may also return nonstops. directFlights below
+    // checks single-leg evidence rather than trusting the requested mode.
     const legs = book.flightGroups().filter(leg => leg.field === group.field && leg.query.startDate === startDate &&
-      leg.query.airlineCode === airlineCode && leg.query.flightMode === 'direct')
+      typeof leg.query.airlineCode === 'string' && leg.query.airlineCode.toUpperCase() === airlineCode.toUpperCase())
     for (const first of legs) {
       const from = first.entries[0]?.option.transportLeg
       if (from?.originCity !== route.originCity || from.destinationCity === route.destinationCity) continue

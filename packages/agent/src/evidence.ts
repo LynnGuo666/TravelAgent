@@ -1,4 +1,5 @@
 import { FlightSegmentSchema, OptionSchema, PointSchema, type FlightSegment, type Option, type Point, type Quote } from '@travel/domain'
+import { withinWindow } from './matching-transport.js'
 
 type Row = Record<string, unknown>
 type Category = 'stay' | 'ticket' | 'transport' | 'place'
@@ -160,9 +161,24 @@ function flightSegments(row: Row) {
   return segments
 }
 
+function matchesFlight(row: Row, args: Row) {
+  const legs = Array.isArray(row.flightSegments) && row.flightSegments.length ? row.flightSegments : [row]
+  if (args.flightMode === 'direct' && (legs.length !== 1 || row.stops !== 0)) return false
+  if (args.flightMode === 'transfer' && legs.length < 2) return false
+  const code = short(args.airlineCode).toUpperCase()
+  if (!code) return true
+  return legs.every(leg => {
+    if (!isRow(leg)) return false
+    const number = short(leg.flightNumber).toUpperCase()
+    return number.slice(0, 2) === code && /^ *\d{1,4}[A-Z]?$/.test(number.slice(2))
+      && (!leg.marketingCarrierCode || short(leg.marketingCarrierCode).toUpperCase() === code)
+  })
+}
+
 function asEvidence(
   kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string, transport?: Transport,
 ): Evidence | undefined {
+  if (transport?.transportMode === 'flight' && !matchesFlight(row, args)) return
   const segments = transport?.transportMode === 'flight' ? flightSegments(row) : []
   if (!segments && Array.isArray(row.flightSegments) && row.flightSegments.length > 1) return
   const multi = segments && segments.length > 1 ? segments : undefined
@@ -199,9 +215,10 @@ function asEvidence(
     origin: short(row.origin) || undefined, destination: short(row.destination) || undefined,
     point: location, quote,
   })
+  if (!parsed.success || (transport && !withinWindow(parsed.data, args, field.startsWith('return')))) return
   const direct = row.stops === 0 && segments?.length === 1 && segments[0]?.flightNumber === title &&
     segments[0].origin === row.origin && segments[0].destination === row.destination ? segments[0] : undefined
-  return parsed.success ? { kind, option: parsed.data, ...(direct && { directFlight: direct }) } : undefined
+  return { kind, option: parsed.data, ...(direct && { directFlight: direct }) }
 }
 
 function view({ ref, option, kind, alternateSeats }: Entry) {
