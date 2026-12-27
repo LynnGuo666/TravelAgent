@@ -220,7 +220,7 @@ test('searchTransport 拒绝空或未知的 travelTypes', async () => {
   await assert.rejects(() => searchTransport({ ...base, travelTypes: ['bus'] }, {}, transportProviders()), /交通类型无效/);
 });
 
-test('searchTransport 新规 X 字头只做客户端过滤，并放宽 12306 条数', async () => {
+test('searchTransport 新规 X 字头只做客户端过滤', async () => {
   const capture = {};
   const out = await searchTransport({
     originCity: '深圳', destination: '北京', startDate: '2027-01-10', days: 1,

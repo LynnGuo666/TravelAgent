@@ -122,11 +122,11 @@ export async function searchRailTickets(origin, destination, date, filters = {},
   if (upstream && !filters.clientOnly) args.trainFilterFlags = upstream;
   if (Number.isFinite(filters.earliestStartTime)) args.earliestStartTime = Math.floor(filters.earliestStartTime);
   if (Number.isFinite(filters.latestStartTime)) args.latestStartTime = Math.ceil(filters.latestStartTime);
-  // 有客户端专属字头时不带上游筛选，并放宽条数，避免先被 12306 截断再过滤。
-  const wide = filters.clientOnly === true;
-  const jobs = [query('get-tickets', { ...args, limitedNum: wide ? 100 : 30 }, options)];
+  // 0.3.11 的直达查询已经取回整天班次，limitedNum 只裁剪本地数组。
+  // 等到聚合层筛选和排序后再选取代表班次。中转会翻页，保持现有上限。
+  const jobs = [query('get-tickets', { ...args, limitedNum: 0 }, options)];
   if (filters.includeTransfers !== false) {
-    jobs.push(query('get-interline-tickets', { ...args, limitedNum: wide ? 30 : 10,
+    jobs.push(query('get-interline-tickets', { ...args, limitedNum: filters.clientOnly ? 30 : 10,
       ...(filters.middleStation ? { middleStation: filters.middleStation } : {}),
       ...(filters.showWZ === true ? { showWZ: true } : {}) }, options));
   }

@@ -33,7 +33,7 @@ test('searchRailTickets 透传筛选参数，关闭中转时只查直达', async
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].params.arguments, {
     date: '2026-10-26', fromStation: '深圳北', toStation: '北京西', format: 'json',
-    trainFilterFlags: 'G', earliestStartTime: 8, latestStartTime: 12, limitedNum: 30,
+    trainFilterFlags: 'G', earliestStartTime: 8, latestStartTime: 12, limitedNum: 0,
   });
 });
 
@@ -56,13 +56,13 @@ test('searchRailTickets 直达失败但中转成功时不抛错', async () => {
   assert.deepEqual(await searchRailTickets('深圳北', '北京西', '2026-10-26', {}, { fetchImpl }), []);
 });
 
-test('searchRailTickets 新字头只客户端过滤，并放宽条数', async () => {
+test('searchRailTickets 新字头只客户端过滤，中转继续限制条数', async () => {
   const calls = [];
   await searchRailTickets('深圳北', '北京西', '2027-01-10', {
     trainFilterFlags: 'X', upstreamFlags: '', clientOnly: true,
   }, { fetchImpl: recorder(calls) });
   assert.equal(calls[0].params.arguments.trainFilterFlags, undefined);
-  assert.equal(calls[0].params.arguments.limitedNum, 100);
+  assert.equal(calls[0].params.arguments.limitedNum, 0);
   assert.equal(calls[1].params.arguments.limitedNum, 30);
 });
 

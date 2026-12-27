@@ -304,7 +304,6 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const currencies = new Set([...output.outboundFlights, ...output.returnFlights, ...output.outboundTrains, ...output.returnTrains]
     .map(offer => offer.currency).filter(Boolean));
   if (currencies.size > 1) warnings.add('报价包含多个币种，未换算汇率，不能跨币种比较或相加');
-  output.warnings = [...warnings];
 
   for (const provider of new Set(executed.map(task => task.provider))) {
     const relevant = executed.filter(task => task.provider === provider).map(task => results.get(task.key)).filter(Boolean);
@@ -329,5 +328,65 @@ export async function searchTransport(input, credentials = {}, providers = creat
     totalOffers: buckets.reduce((sum, key) => sum + output[key].length, 0),
     ...Object.fromEntries(buckets.map(key => [key, summarizeOffers(output[key])])),
   };
+  // summary 反映筛选、去重后的所有匹配项，详情受条数和字节上限约束。
+  for (const key of ['outboundTrains', 'returnTrains']) {
+    const rows = output[key];
+    const sample = sampleTrains(rows);
+    if (sample.length === rows.length) continue;
+    output[key] = sample;
+    output.summary[key].returnedCount = sample.length;
+    const direction = key === 'outboundTrains' ? '去程' : '返程';
+    warnings.add(`${direction}火车匹配 ${rows.length} 条，按排序与时段展示 ${sample.length} 条。可缩小出发时段查询其余班次。`);
+  }
+  output.warnings = [...warnings];
   return output;
+}
+
+// MCP 会同时返回文本与结构化结果。先选出关键班次，再从各小时轮流
+// 取样，最后按用户原排序输出。按字节限制每个方向，避免席别明细过大。
+const MAX_TRAINS = 60;
+const MAX_TRAIN_BYTES = 192 * 1024;
+
+function sampleTrains(rows) {
+  if (!rows.length) return rows;
+  const chosen = new Set();
+  let remaining = MAX_TRAIN_BYTES - 2;
+  function take(offer) {
+    if (!offer || chosen.has(offer) || chosen.size >= MAX_TRAINS) return;
+    const bytes = Buffer.byteLength(JSON.stringify(offer)) + 1;
+    if (bytes <= remaining) {
+      chosen.add(offer);
+      remaining -= bytes;
+    }
+  }
+  const byTime = [...rows].sort((a, b) => a.departureAt.localeCompare(b.departureAt));
+  const priced = byTime.filter(row => row.priceComplete && Number.isFinite(row.totalPrice));
+  const cheapest = new Map();
+  for (const row of priced) {
+    if (!cheapest.has(row.currency) || row.totalPrice < cheapest.get(row.currency).totalPrice) {
+      cheapest.set(row.currency, row);
+    }
+  }
+  take(rows[0]);
+  take(byTime[0]);
+  take(byTime.at(-1));
+  take(priced[0]);
+  take(priced.at(-1));
+  for (const row of cheapest.values()) take(row);
+  take(rows.reduce((best, row) => (row.durationMinutes ?? Infinity) < (best?.durationMinutes ?? Infinity) ? row : best, null));
+  take(priced.find(row => row.transfer));
+  for (const row of rows.slice(0, 10)) take(row);
+
+  const hours = new Map();
+  for (const row of rows) {
+    const hour = row.departureAt.slice(11, 13);
+    if (!hours.has(hour)) hours.set(hour, { priced: [], other: [] });
+    const group = hours.get(hour);
+    (row.priceComplete ? group.priced : group.other).push(row);
+  }
+  const queues = [...hours.values()].map(group => [...group.priced, ...group.other]);
+  for (let i = 0; chosen.size < MAX_TRAINS && queues.some(queue => i < queue.length); i++) {
+    for (const queue of queues) take(queue[i]);
+  }
+  return rows.filter(row => chosen.has(row));
 }
