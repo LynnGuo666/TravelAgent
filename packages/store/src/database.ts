@@ -24,13 +24,20 @@ export async function openDatabase(url: string): Promise<Database> {
     return {
       transaction: async <T>(fn: (tx: Tx) => Promise<T>, readOnly = false) => {
         const mode = readOnly ? 'isolation level repeatable read read only' : ''
-        return pool.begin(mode, async sql => fn({
-          pg: true,
-          async query<Row>(statement: string, params: Param[] = []) {
-            let i = 0
-            return Array.from(await sql.unsafe(statement.replace(/\?/g, () => '$' + ++i), params)) as Row[]
-          },
-        })) as Promise<T>
+        return pool.begin(mode, async (sql) =>
+          fn({
+            pg: true,
+            async query<Row>(statement: string, params: Param[] = []) {
+              let i = 0
+              return Array.from(
+                await sql.unsafe(
+                  statement.replace(/\?/g, () => '$' + ++i),
+                  params,
+                ),
+              ) as Row[]
+            },
+          }),
+        ) as Promise<T>
       },
       close: () => pool.end({ timeout: 5 }),
     }
@@ -53,7 +60,9 @@ export async function openDatabase(url: string): Promise<Database> {
     async transaction(fn, readOnly = false) {
       const previous = sqliteLocks.get(key)
       let done!: () => void
-      const idle = new Promise<void>(resolve => { done = resolve })
+      const idle = new Promise<void>((resolve) => {
+        done = resolve
+      })
       sqliteLocks.set(key, idle)
       await previous
       try {
@@ -71,7 +80,10 @@ export async function openDatabase(url: string): Promise<Database> {
         done()
       }
     },
-    async close() { await sqliteLocks.get(key); db.close() },
+    async close() {
+      await sqliteLocks.get(key)
+      db.close()
+    },
   }
 }
 
@@ -108,7 +120,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, data TEXT NOT NULL)',
 ]
 export async function migrate(db: Database) {
-  await db.transaction(async tx => {
+  await db.transaction(async (tx) => {
     if (tx.pg) await tx.query('SELECT pg_advisory_xact_lock(721834010)')
     for (const table of tables) await tx.query(table)
   })

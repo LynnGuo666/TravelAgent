@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@12.23.0",
-  "engines": { "node": ">=24.14.0" },
+  "engines": {
+    "node": ">=24.14.0"
+  },
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
@@ -12,11 +14,12 @@
     "check": "pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
-    "@types/node":"^24",
     "@playwright/test": "^1.56.0",
-    "tsx":"^4.20.0",
-    "typescript":"^6.0.2",
-    "turbo":"^2.5.0",
-    "vitest":"^4.0.0"
+    "@types/node": "^24",
+    "prettier": "^3.10.3",
+    "tsx": "^4.20.0",
+    "turbo": "^2.5.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.0.0"
   }
 }
