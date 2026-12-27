@@ -4,14 +4,14 @@ import { PlayIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { EmptyResult, ErrorAlert, ResultHeader } from '@/components/console/shared';
+import { EmptyResult, ErrorAlert, ResultHeader, Warnings } from '@/components/console/shared';
 import { callTool, priceText, type CallResponse } from '@/lib/api';
 
 type Action = 'search' | 'geocode' | 'reverse' | 'directions';
@@ -22,6 +22,14 @@ const TOOL: Record<Action, string> = {
   reverse: 'travel_map_reverse_geocode',
   directions: 'travel_map_directions',
 };
+
+function coordinate(value: string, label: string, limit: 90 | 180) {
+  const number = Number(value);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) || !Number.isFinite(number) || Math.abs(number) > limit) {
+    throw new Error(`请填写有效的${label}，范围为 -${limit} 到 ${limit}。`);
+  }
+  return number;
+}
 
 function distanceText(meters: unknown) {
   if (typeof meters !== 'number' || !Number.isFinite(meters)) return '—';
@@ -64,27 +72,18 @@ function RouteResult({ data }: { data: any }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline">{data.provider}</Badge>
         <Badge variant="secondary">{data.mode}</Badge>
-        <Badge variant="secondary">{distanceText(data.distanceMeters)}</Badge>
+        {Number.isFinite(data.distanceMeters) && <Badge variant="secondary">{distanceText(data.distanceMeters)}</Badge>}
         <Badge variant="secondary">{data.durationMinutes ?? '—'} 分钟</Badge>
         {data.cost ? <Badge variant="secondary">¥{data.cost}</Badge> : null}
-        {data.fallbackFrom ? <Badge variant="warning">已从 {data.fallbackFrom} 回退</Badge> : null}
       </div>
-      {data.mapkitError ? (
-        <p className="text-xs text-muted-foreground">MapKit 失败原因：{data.mapkitError}</p>
-      ) : null}
-      {data.fallbackError ? (
-        <p className="text-xs text-muted-foreground">回退原因：{data.fallbackError}</p>
-      ) : null}
-      {data.coordinateNote ? <p className="text-xs text-muted-foreground">{data.coordinateNote}</p> : null}
 
       {Array.isArray(data.segments) && data.segments.length ? (
         <div className="flex flex-col gap-2">
           {data.segments.map((segment: any, index: number) => (
             <div key={index} className="rounded-md border p-3 text-xs">
               <div className="mb-1 font-medium">第 {index + 1} 段</div>
-              {segment.walking ? <div>步行 {distanceText(segment.walking.distanceMeters)} · {Math.round((segment.walking.durationSeconds || 0) / 60)} 分钟</div> : null}
+              {segment.walking ? <div>步行 {distanceText(segment.walking.distanceMeters)} · {Number.isFinite(segment.walking.durationSeconds) ? Math.round(segment.walking.durationSeconds / 60) : '—'} 分钟</div> : null}
               {segment.busLines?.map((line: any, lineIndex: number) => (
                 <div key={lineIndex}>
                   {line.name}：{line.departureStop} → {line.arrivalStop}（{line.viaStops} 站）
@@ -132,6 +131,8 @@ export function MapPanel() {
     lng: '113.934',
     mode: 'driving',
     provider: 'auto',
+    reverseSystem: 'unknown',
+    routeSystem: 'unknown',
     originLat: '22.5431',
     originLng: '114.0579',
     destLat: '22.535',
@@ -142,8 +143,18 @@ export function MapPanel() {
   const [result, setResult] = useState<CallResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+  const systemField = action === 'reverse' ? 'reverseSystem' : 'routeSystem';
+  const usesCoordinates = action === 'reverse' || action === 'directions';
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm(previous => ({ ...previous, [key]: value }));
+    setError(null);
+    setResult(null);
+  };
+  function changeAction(value: string) {
+    setAction(value as Action);
+    setError(null);
+    setResult(null);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -161,16 +172,22 @@ export function MapPanel() {
         args.address = form.address.trim();
         if (form.city) args.city = form.city.trim();
       } else if (action === 'reverse') {
-        args.lat = Number(form.lat);
-        args.lng = Number(form.lng);
+        args.lat = coordinate(form.lat, '纬度', 90);
+        args.lng = coordinate(form.lng, '经度', 180);
       } else {
         args.mode = form.mode;
-        args.origin = { lat: Number(form.originLat), lng: Number(form.originLng) };
-        args.destination = { lat: Number(form.destLat), lng: Number(form.destLng) };
+        args.origin = { lat: coordinate(form.originLat, '起点纬度', 90), lng: coordinate(form.originLng, '起点经度', 180) };
+        args.destination = { lat: coordinate(form.destLat, '终点纬度', 90), lng: coordinate(form.destLng, '终点经度', 180) };
         if (form.mode === 'transit') args.city = form.city.trim();
         if (form.includeGeometry) args.includeGeometry = true;
       }
-      // 四个工具都支持 provider；auto 是默认值，显式传出去让服务端行为可见。
+      if (usesCoordinates && form[systemField] !== 'unknown') {
+        const system = form[systemField];
+        if ((form.provider === 'amap' && system !== 'GCJ-02') || (form.provider === 'osm' && system !== 'WGS-84')) {
+          throw new Error('输入坐标系与供应商不匹配。请改用自动选择或通过指定供应商重新定位。');
+        }
+        args.coordinateSystem = system;
+      }
       args.provider = form.provider;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -194,15 +211,15 @@ export function MapPanel() {
       <Card className="h-fit">
         <CardHeader>
           <CardTitle>查询条件</CardTitle>
-          <CardDescription>高德负责国内 POI/公交；驾车步行 auto 优先 MapKit。</CardDescription>
+          <CardDescription>查地点、地址和路线。请沿用定位时返回的坐标系。</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
-            <FieldGroup>
+            <fieldset className="flex min-w-0 flex-col gap-4" disabled={pending}>
               <Field>
-                <FieldLabel>操作</FieldLabel>
-                <Select value={action} onValueChange={value => setAction(value as Action)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <FieldLabel htmlFor="mapAction">操作</FieldLabel>
+                <Select value={action} onValueChange={changeAction}>
+                  <SelectTrigger id="mapAction"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       <SelectItem value="search">POI 搜索</SelectItem>
@@ -215,9 +232,9 @@ export function MapPanel() {
               </Field>
 
               <Field>
-                <FieldLabel>供应商</FieldLabel>
+                <FieldLabel htmlFor="mapProvider">供应商</FieldLabel>
                 <Select value={form.provider} onValueChange={value => set('provider', value)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="mapProvider"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       <SelectItem value="auto">自动选择</SelectItem>
@@ -262,6 +279,26 @@ export function MapPanel() {
                 </>
               ) : null}
 
+              {usesCoordinates && (
+                <Field>
+                  <FieldLabel htmlFor="mapCoordinateSystem">输入坐标系</FieldLabel>
+                  <Select value={form[systemField]} onValueChange={value => set(systemField, value)}>
+                    <SelectTrigger id="mapCoordinateSystem"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="unknown">未确认</SelectItem>
+                        <SelectItem value="GCJ-02">GCJ-02</SelectItem>
+                        <SelectItem value="WGS-84">WGS-84</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription>
+                    {action === 'directions' && '起点和终点须使用同一坐标系。'}
+                    {form[systemField] === 'unknown' ? '未确认时位置可能偏移，请先查询地点。' : '高德使用 GCJ-02，OpenStreetMap 使用 WGS-84。'}
+                  </FieldDescription>
+                </Field>
+              )}
+
               {action === 'reverse' ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
@@ -279,9 +316,9 @@ export function MapPanel() {
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field>
-                      <FieldLabel>方式</FieldLabel>
+                      <FieldLabel htmlFor="mapMode">方式</FieldLabel>
                       <Select value={form.mode} onValueChange={value => set('mode', value)}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger id="mapMode"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectGroup>
                             <SelectItem value="driving">驾车</SelectItem>
@@ -293,11 +330,13 @@ export function MapPanel() {
                       </Select>
                     </Field>
                   </div>
-                  <Field>
-                    <FieldLabel htmlFor="mapTransitCity">公交城市</FieldLabel>
-                    <Input id="mapTransitCity" value={form.city} onChange={event => set('city', event.target.value)} />
-                    <FieldDescription>公交路线必填；跨城可再加 cityd（接口支持，这里先不展开）。</FieldDescription>
-                  </Field>
+                  {form.mode === 'transit' && (
+                    <Field>
+                      <FieldLabel htmlFor="mapTransitCity">公交城市</FieldLabel>
+                      <Input id="mapTransitCity" value={form.city} onChange={event => set('city', event.target.value)} />
+                      <FieldDescription>高德公交需要出发城市。OpenStreetMap 只提供公交耗时估算。</FieldDescription>
+                    </Field>
+                  )}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field>
                       <FieldLabel htmlFor="originLat">起点纬度</FieldLabel>
@@ -317,14 +356,14 @@ export function MapPanel() {
                     </Field>
                   </div>
                   <Field>
-                    <FieldLabel>返回折线</FieldLabel>
+                    <FieldLabel htmlFor="mapGeometry">返回折线</FieldLabel>
                     <div className="flex h-9 items-center">
-                      <Switch checked={form.includeGeometry} onCheckedChange={value => set('includeGeometry', value)} />
+                      <Switch id="mapGeometry" checked={form.includeGeometry} onCheckedChange={value => set('includeGeometry', value)} />
                     </div>
                   </Field>
                 </>
               ) : null}
-            </FieldGroup>
+            </fieldset>
 
             <Button type="submit" disabled={pending}>
               {pending ? <Spinner /> : <PlayIcon data-icon="inline-start" />}
@@ -337,7 +376,7 @@ export function MapPanel() {
       <Card>
         <CardHeader>
           {result ? (
-            <ResultHeader result={result} title={`${TOOL[action]} · ${result.tookMs} ms`} />
+            <ResultHeader result={result} title={result.tool} />
           ) : (
             <>
               <CardTitle>结果</CardTitle>
@@ -349,10 +388,15 @@ export function MapPanel() {
           <ErrorAlert message={error || (result && !result.ok ? result.error : null)} />
           {pending && !result ? <Skeleton className="h-56 w-full" /> : null}
 
-          {json?.coordinateSystem && <div className="flex flex-wrap gap-2 text-xs">
-            <Badge variant="outline">{json.provider}</Badge><Badge variant="secondary">{json.coordinateSystem}</Badge>
+          <Warnings warnings={json?.warnings} />
+          {json?.provider && <div className="flex flex-wrap gap-2 text-xs">
+            <Badge variant="outline">{json.provider}</Badge>
+            <Badge variant={json.coordinateSystem ? 'secondary' : 'warning'}>{json.coordinateSystem || '返回坐标系未确认'}</Badge>
             {json.estimated && <Badge variant="warning">估算</Badge>}
+            {json.fallbackFrom && <Badge variant="warning">已从 {json.fallbackFrom} 回退</Badge>}
           </div>}
+          {json?.fallbackError && <p className="break-words text-xs text-muted-foreground">回退原因 · {json.fallbackError}</p>}
+          {json?.coordinateNote && <p className="text-xs text-muted-foreground">{json.coordinateNote}</p>}
           {json?.estimateNote && <div className="text-xs">{json.estimateNote}</div>}
           {json?.places?.length ? <PlacesTable places={json.places} /> : null}
 
