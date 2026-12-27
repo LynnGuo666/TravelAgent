@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Chip, Input } from '@heroui/react'
 import { ChartNoAxesColumn, CircleCheck, Database, LogOut, RefreshCw, ScanSearch } from 'lucide-react'
 import type { AdminOverview, SourcePolicy } from '@travel/domain'
+import { Appearance } from '../Appearance'
 import { Brand, Notice, Spinner } from '../primitives'
 import { AdminError, adminApi, type CredentialChanges, type Diagnosis } from './api'
 import { Diagnostics, Overview } from './Overview'
@@ -154,6 +155,7 @@ export default function Admin() {
   if (!data)
     return (
       <main className="admin-login center-state">
+        <Appearance />
         <Brand />
         <h1>服务管理</h1>
         {login ? (
@@ -191,16 +193,20 @@ export default function Admin() {
     <main className="admin">
       <header>
         <Brand compact />
+        <Appearance />
         <Button
           type="button"
+          className="admin-refresh"
+          aria-label="刷新"
+          title="刷新"
           color="primary"
           variant="light"
           isLoading={busy === 'read'}
           isDisabled={!!busy || !!draft}
           onPress={() => void run('read', read)}
-          startContent={<RefreshCw size={16} />}
+          startContent={busy === 'read' ? undefined : <RefreshCw size={16} />}
         >
-          刷新
+          <span className="admin-refresh-label">刷新</span>
         </Button>
         <Button
           type="button"

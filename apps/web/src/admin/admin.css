@@ -1,3 +1,5 @@
+.admin-login { position: relative; padding-top: max(68px, calc(env(safe-area-inset-top) + 60px)); }
+.admin-login .appearance-button { position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(4%, env(safe-area-inset-right)); }
 .admin-login form { display: grid; gap: 16px; margin-top: 12px; width: min(100%, 350px); text-align: left; }
 .admin-login form button { min-height: 46px; }
 .admin { width: min(1080px, 92%); margin-inline: auto; padding: 25px 0 max(52px, env(safe-area-inset-bottom)); }
@@ -53,7 +55,7 @@
   .admin-numbers { padding: 18px 20px; gap: 8px; }
   .admin-section { padding: 20px 18px; }
   .admin-title { margin-top: 30px; gap: 7px; }
-  .admin > header button { padding-inline: 10px; min-width: 0; }
+  .admin > header button:not(.appearance-button) { padding-inline: 10px; min-width: 0; }
   .admin > nav { gap: 18px; margin: 16px 0; }
   .admin > nav button { font-size: 14px; gap: 4px; }
   .admin-report li { grid-template-columns: 1fr auto; }
@@ -99,6 +101,9 @@
   .admin-save button { padding-inline: 10px; }
 }
 @media (max-width: 410px) {
+  .admin > header { gap: 5px; }
+  .admin > header button.admin-refresh { width: 38px; padding: 0; }
+  .admin-refresh-label { display: none; }
   .admin > nav { justify-content: space-between; gap: 4px; }
   .admin > nav svg { display: none; }
 }
