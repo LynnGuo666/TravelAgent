@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
@@ -7,6 +7,8 @@ import { isAIConfigured } from '@travel/agent'
 import type { Settings } from '@travel/config'
 import { type Actor, type Store, ServiceError } from '@travel/store'
 import { authentication, privateOwner } from './auth.js'
+import { body } from './body.js'
+import { adminApi } from './admin.js'
 
 const message = z.string().trim().min(1).max(8000)
 const revision = z.number().int().min(0).max(2147483646)
@@ -24,13 +26,6 @@ const creation = z.strictObject({
 })
 const nonce = z.string().trim().min(1).max(200).optional()
 const failure = (code: string, message: string) => ({ error: { code, message } })
-async function body<S extends z.ZodType>(c: Context, schema: S) {
-  if (c.req.header('content-type')?.split(';')[0].trim() !== 'application/json') {
-    throw new ServiceError(422, 'CONTENT_TYPE', '请发送 JSON 数据。')
-  }
-  const data = await c.req.json().catch(() => undefined)
-  return schema.parse(data)
-}
 export function createApi(
   store: Store,
   config: Settings,
@@ -69,6 +64,7 @@ export function createApi(
     '/v1/*',
     bodyLimit({ maxSize: 65536, onError: (c) => c.json(failure('TOO_LARGE', '请求内容过长。'), 413) }),
   )
+  app.route('/v1/admin', adminApi(store, config))
   app.get('/v1/config', (c) =>
     c.json({
       aiConfigured: options.aiConfigured ?? isAIConfigured(),
@@ -174,6 +170,8 @@ export function createApi(
     const index = serveStatic({ root: config.webRoot, path: 'index.html' })
     app.get('/', index)
     app.get('/t/:id', index)
+    app.get('/admin', index)
+    app.get('/admin/', index)
     app.get('/*', serveStatic({ root: config.webRoot }))
   }
   app.notFound((c) => c.json(failure('NOT_FOUND', '找不到资源。'), 404))
