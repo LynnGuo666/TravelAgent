@@ -1,15 +1,15 @@
 import { providerAvailability } from './status.mjs';
 
-export async function searchFlyaiTransport(kind, origin, destination, date, runner) {
+export async function searchFlyaiTransport(kind, origin, destination, date, runner, filters) {
   if (!origin || !destination) return [];
   const { searchFlyai } = await import('../ota/flyai.mjs');
-  return searchFlyai(kind, origin, destination, date, runner);
+  return searchFlyai(kind, origin, destination, date, runner, filters);
 }
 
-export async function searchTuniuTransport(kind, origin, destination, date, runner, configured = providerAvailability().tuniu.configured) {
+export async function searchTuniuTransport(kind, origin, destination, date, runner, configured = providerAvailability().tuniu.configured, filters) {
   if (!configured || !origin || !destination) return [];
   const { searchTuniu } = await import('../ota/tuniu.mjs');
-  return searchTuniu(kind, origin, destination, date, runner);
+  return searchTuniu(kind, origin, destination, date, runner, filters);
 }
 
 async function searchFlyaiAttractions(city, placeName, runner) {

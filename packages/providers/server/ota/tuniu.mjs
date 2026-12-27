@@ -84,10 +84,18 @@ export function normalizeTuniuTrains(payload, date) {
   });
 }
 
-export async function searchTuniu(kind, origin, destination, date, runner = runCli) {
+function flightQuery({ startHour, endHour, flightMode } = {}) {
+  if (flightMode === 'transfer') return { searchType: 'TRANSFER' };
+  if (startHour === undefined && endHour === undefined) return {};
+  const hour = n => String(n).padStart(2, '0');
+  return { searchType: 'TIME', departureTime: `${hour(startHour ?? 0)}:00-${hour(endHour ?? 23)}:59` };
+}
+
+export async function searchTuniu(kind, origin, destination, date, runner = runCli, filters) {
   const flight = kind === 'flight';
   const payload = unwrapTuniu(await runner('tuniu', ['call', flight ? 'flight' : 'train', flight ? 'searchLowestPriceFlight' : 'searchLowestPriceTrain',
-    '-a', JSON.stringify({ departureCityName: origin, arrivalCityName: destination, departureDate: date })]));
+    '-a', JSON.stringify({ departureCityName: origin, arrivalCityName: destination, departureDate: date,
+      ...(flight ? flightQuery(filters) : {}) })]));
   return flight ? normalizeTuniuFlights(payload, date) : normalizeTuniuTrains(payload, date);
 }
 

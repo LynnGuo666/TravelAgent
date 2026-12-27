@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
+import { flyaiFlightArgs, flyaiFlightProperties } from './flyai-options.mjs';
 
 const PORT = Number(process.env.PORT || 4176);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -16,11 +17,16 @@ const REVISION = process.env.TRAVEL_MCP_REVISION || null;
 const STARTED_AT = new Date().toISOString();
 const healthInfo = () => ({ version: VERSION, ...(REVISION ? { revision: REVISION } : {}),
   pid: process.pid, startedAt: STARTED_AT, uptimeSeconds: Math.round(process.uptime()) });
+const timeRange = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
 const tools = [
-  { name: 'flyai_search_flight', description: '飞猪 FlyAI 只读机票查询，返回供应商航班、时刻和其提供的票价。', inputSchema: { type: 'object', properties: { origin: { type: 'string' }, destination: { type: 'string' }, date: { type: 'string' } }, required: ['origin', 'destination', 'date'] } },
+  { name: 'flyai_search_flight', description: '飞猪 FlyAI 只读机票查询，返回供应商航班、时刻和其提供的票价。', inputSchema: { type: 'object', properties: { origin: { type: 'string' }, destination: { type: 'string' }, date: { type: 'string' }, ...flyaiFlightProperties }, required: ['origin', 'destination', 'date'] } },
   { name: 'flyai_search_train', description: '飞猪 FlyAI 只读火车票查询，返回车次、时刻；遮蔽价格保持未知。', inputSchema: { type: 'object', properties: { origin: { type: 'string' }, destination: { type: 'string' }, date: { type: 'string' } }, required: ['origin', 'destination', 'date'] } },
   { name: 'flyai_search_poi', description: '飞猪 FlyAI 只读景点/门票地点查询，返回匹配的地点和门票信息。', inputSchema: { type: 'object', properties: { city: { type: 'string' }, keyword: { type: 'string' } }, required: ['city'] } },
-  { name: 'tuniu_search_flight', description: '途牛 flight.searchLowestPriceFlight 只读国内机票查询；需要途牛认证。', inputSchema: { type: 'object', properties: { departureCityName: { type: 'string' }, arrivalCityName: { type: 'string' }, departureDate: { type: 'string' } }, required: ['departureCityName', 'arrivalCityName', 'departureDate'] } },
+  { name: 'tuniu_search_flight', description: '途牛 flight.searchLowestPriceFlight 只读国内机票查询；需要途牛认证。', inputSchema: { type: 'object', properties: {
+    departureCityName: { type: 'string' }, arrivalCityName: { type: 'string' }, departureDate: { type: 'string' },
+    searchType: { type: 'string', enum: ['TIME', 'TRANSFER'], description: '按起飞时间查询或查询中转航班，省略时查低价。' },
+    departureTime: { type: 'string', pattern: timeRange.source, description: '仅 TIME 模式，起飞时间范围 HH:mm-HH:mm。' },
+  }, required: ['departureCityName', 'arrivalCityName', 'departureDate'] } },
   { name: 'tuniu_search_train', description: '途牛 train.searchLowestPriceTrain 只读火车票查询；需要途牛认证。', inputSchema: { type: 'object', properties: { departureCityName: { type: 'string' }, arrivalCityName: { type: 'string' }, departureDate: { type: 'string' } }, required: ['departureCityName', 'arrivalCityName', 'departureDate'] } },
   { name: 'tuniu_search_ticket', description: '途牛 ticket.query_cheapest_tickets 只读景区门票查询；需要途牛认证。', inputSchema: { type: 'object', properties: { scenic_name: { type: 'string' }, depart_date: { type: 'string' } }, required: ['scenic_name'] } },
 ];
@@ -34,12 +40,28 @@ function clean(value, max = 100) {
 function commandFor(name, args) {
   if (!definitions.has(name) || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('不支持的工具');
   if (name === 'flyai_search_poi') return ['flyai', ['search-poi', '--city-name', clean(args.city), ...(args.keyword ? ['--keyword', clean(args.keyword)] : [])]];
-  if (name.startsWith('flyai_')) return ['flyai', [name === 'flyai_search_flight' ? 'search-flight' : 'search-train', '--origin', clean(args.origin), '--destination', clean(args.destination), '--dep-date', clean(args.date, 10), '--sort-type', '3']];
+  if (name.startsWith('flyai_')) {
+    const flight = name === 'flyai_search_flight';
+    return ['flyai', [flight ? 'search-flight' : 'search-train', '--origin', clean(args.origin), '--destination', clean(args.destination),
+      '--dep-date', clean(args.date, 10), ...(flight ? flyaiFlightArgs(args) : ['--sort-type', '3'])]];
+  }
   const server = { tuniu_search_flight: 'flight', tuniu_search_train: 'train', tuniu_search_ticket: 'ticket' }[name];
   const tool = { flight: 'searchLowestPriceFlight', train: 'searchLowestPriceTrain', ticket: 'query_cheapest_tickets' }[server];
   const input = server === 'ticket'
     ? { scenic_name: clean(args.scenic_name), ...(args.depart_date ? { depart_date: clean(args.depart_date, 10) } : {}) }
     : { departureCityName: clean(args.departureCityName), arrivalCityName: clean(args.arrivalCityName), departureDate: clean(args.departureDate, 10) };
+  if (server === 'flight') {
+    if (args.searchType === 'TIME') {
+      const range = clean(args.departureTime, 11);
+      if (!timeRange.test(range) || range.slice(0, 5) > range.slice(6)) throw new Error('无效起飞时间范围');
+      input.searchType = 'TIME';
+      input.departureTime = range;
+    } else {
+      if (args.departureTime !== undefined) throw new Error('仅时间查询可指定起飞时间');
+      if (args.searchType === 'TRANSFER') input.searchType = 'TRANSFER';
+      else if (args.searchType !== undefined) throw new Error('无效机票查询模式');
+    }
+  }
   return ['tuniu', ['call', server, tool, '-a', JSON.stringify(input)]];
 }
 
