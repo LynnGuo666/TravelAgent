@@ -1,9 +1,16 @@
 import type { Page, Task } from '@travel/domain'
-import { CalendarDays, MapPin, Users } from 'lucide-react'
+import { CalendarDays, GitCompareArrows, MapPin, Users } from 'lucide-react'
 import { isTerminal } from '@travel/sdk'
 import { Spinner } from './primitives'
 
-export function TripHeading({ page, demo }: { page: Page; demo: boolean }) {
+type HeadingProps = {
+  page: Page
+  demo: boolean
+  comparing?: boolean
+  onCompare?: () => void
+}
+
+export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) {
   const { startDate, endDate } = page
   const dates = [
     startDate,
@@ -37,6 +44,12 @@ export function TripHeading({ page, demo }: { page: Page; demo: boolean }) {
             <Users size={15} />
             {page.travellers} 人
           </span>
+        )}
+        {onCompare && (
+          <button className="revision-trigger" type="button" onClick={onCompare} aria-haspopup="dialog">
+            <GitCompareArrows size={15} />
+            {comparing ? '与当前版对照' : '查看改动'}
+          </button>
         )}
       </div>
       <h1>{page.title}</h1>

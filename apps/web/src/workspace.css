@@ -171,3 +171,39 @@
   .cost-shortcut strong { font-size: 15px; }
   .plan-info:has(.cost-shortcut) .plan-state { font-size: 12px; }
 }
+
+/* Version review always reads from the older snapshot to the current page. */
+.revision-trigger, .revision-pair, .revision-actions, .revision-costs p {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.revision-trigger {
+  margin: -4px 0 -4px auto; min-height: 34px; padding: 0 9px; border-radius: 10px;
+  color: var(--pine); background: var(--tint); font-size: 13px; font-weight: 500;
+}
+.revision-trigger:hover { background: #dbe9dd; }
+.revision-pair { margin-bottom: 18px; gap: 12px; color: var(--muted); font-size: 14px; }
+.revision-pair strong { color: var(--pine); }
+.revision-costs { background: var(--tint); border-radius: 14px; padding: 14px; margin-bottom: 20px; }
+.revision-costs p { gap: 4px 10px; margin: 0 0 6px; color: var(--pine); font-variant-numeric: tabular-nums; }
+.revision-costs p strong { overflow-wrap: anywhere; }
+.revision-costs p small { margin-left: auto; overflow-wrap: anywhere; }
+.revision-costs > small { color: #53665b; font-size: 12px; }
+.revision-diff { list-style: none; overflow-wrap: anywhere; padding: 0; }
+.revision-diff li { border-top: 1px solid var(--line); }
+.revision-diff li > * { display: flex; gap: 10px; width: 100%; text-align: left; padding: 15px 3px; font-size: 14px; }
+.revision-diff button:hover { background: var(--paper); }
+.revision-diff button > svg { margin: 4px 0 0 auto; color: var(--muted); }
+.revision-diff small {
+  flex: none; align-self: start; font-size: 12px; border-radius: 5px;
+  padding: 2px 6px; color: var(--pine); background: var(--tint);
+}
+.revision-diff [data-kind=removed] { color: #924019; background: #fff1e5; }
+.revision-diff [data-kind=added] { color: #fff; background: var(--pine); }
+.revision-diff strong { font-weight: 600; }
+.revision-diff span > span { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.revision-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 20px; }
+@media (max-width: 540px) {
+  .trip-meta { gap: 8px 10px; font-size: 13px; }
+  .trip-meta span { gap: 4px; }
+  .revision-trigger { padding-inline: 7px; gap: 4px; }
+}

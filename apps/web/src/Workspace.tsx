@@ -23,6 +23,7 @@ import { Brand, Dialog, Notice, Spinner, Unavailable } from './primitives'
 import { TripHeading, Waiting } from './TripHeading'
 import { useTrip } from './useTrip'
 import { HistoryDialog, ShareDialog } from './WorkspaceDialogs'
+import { RevisionDialog } from './RevisionDialog'
 import './workspace.css'
 
 type Props = { id: string; api: TravelClient; config: Config }
@@ -44,7 +45,7 @@ type DeskProps = Props & ReturnType<typeof useTrip> & { trip: Trip }
 
 function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskProps) {
   const [preview, setPreview] = useState<Snapshot | null>(null)
-  const [panel, setPanel] = useState<'share' | 'history' | null>(null)
+  const [panel, setPanel] = useState<'share' | 'history' | 'changes' | null>(null)
   const [approval, setApproval] = useState<{ action: 'confirm' | 'restore'; revision: number } | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -153,11 +154,12 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
     })
   }
 
-  function view(snapshot: Snapshot | null) {
+  function view(snapshot: Snapshot | null, blockId?: string) {
     setPanel(null)
     setPreview(snapshot)
     setTab('plan')
-    documentArea.current?.scrollTo({ top: 0 })
+    if (blockId) jumpTo(blockId)
+    else documentArea.current?.scrollTo({ top: 0 })
   }
 
   function jumpTo(blockId: string) {
@@ -284,7 +286,12 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
           <section className="document" aria-label="旅行方案" ref={documentArea}>
             {page ? (
               <article>
-                <TripHeading page={page} demo={trip.demo} />
+                <TripHeading
+                  page={page}
+                  demo={trip.demo}
+                  comparing={!!preview}
+                  onCompare={revision > 1 ? () => setPanel('changes') : undefined}
+                />
                 <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
               </article>
             ) : (
@@ -374,6 +381,20 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
 
       {panel === 'history' && (
         <HistoryDialog api={api} trip={trip} onView={view} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'changes' && trip.page && (
+        <RevisionDialog
+          key={revision}
+          api={api}
+          id={id}
+          revision={revision}
+          preview={preview}
+          page={trip.page}
+          confirmed={trip.confirmed}
+          onView={view}
+          onHistory={() => setPanel('history')}
+          onClose={() => setPanel(null)}
+        />
       )}
       {panel === 'share' && <ShareDialog url={trip.url} onClose={() => setPanel(null)} />}
       {approval && (
