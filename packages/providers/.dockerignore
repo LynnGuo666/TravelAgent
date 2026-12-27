@@ -1,0 +1,14 @@
+# 只有 travel-data-mcp 用根目录做构建上下文，其余服务各自以 deploy/<name> 为上下文。
+# 排除 198MB 的 node_modules 和真实密钥，避免每次构建都往 Docker daemon 传一遍。
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.run
+**/node_modules
+**/.build
+deploy/ota-mcp
+deploy/rail-mcp
+deploy/dida-mcp
+deploy/mapkit-mcp

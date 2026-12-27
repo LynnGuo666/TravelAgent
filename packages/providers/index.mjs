@@ -1,0 +1,34 @@
+import { tools, callLocalTool } from './server/tools.mjs';
+import { withSignal } from './server/providers/http-client.mjs';
+import { parseMcpResponse } from './server/mcp-response.mjs';
+
+async function callGateway(url, name, args, signal, token) {
+  const response = await fetch(url, {
+    method: 'POST', signal, redirect: 'error',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  if (!response.ok) throw new Error(`旅行数据网关 HTTP ${response.status}`);
+  const reply = parseMcpResponse(await response.text(), 1);
+  if (!reply?.result || reply.id !== 1 || reply.result.isError) throw new Error('旅行数据网关查询失败，不能据此判断余票');
+  const value = reply.result.structuredContent ?? JSON.parse(reply.result.content?.find(item => item.type === 'text')?.text);
+  if (!value?.queriedAt) throw new Error('网关未返回查询时间，无法确认报价口径，请升级旅行数据网关');
+  return value;
+}
+
+export function createProviders({ baseUrl = process.env.TRAVEL_MCP_BASE, credentials = {},
+  gatewayToken = process.env.TRAVEL_MCP_TOKEN, timeoutMs = 90000 } = {}) {
+  const endpoint = baseUrl ? new URL(baseUrl) : null;
+  if (endpoint && !endpoint.pathname.endsWith('/mcp')) endpoint.pathname = endpoint.pathname.replace(/\/$/, '') + '/mcp';
+  return tools.map(definition => ({
+    ...definition,
+    async execute(args, signal) {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const current = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      return withSignal(current, () => endpoint
+        ? callGateway(endpoint, definition.name, args, current, gatewayToken)
+        : callLocalTool(definition.name, args, credentials));
+    },
+  }));
+}

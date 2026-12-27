@@ -1,0 +1,79 @@
+services:
+  ota-mcp:
+    build: ./deploy/ota-mcp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4176:4176"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TRAVEL_ALLOWED_HOSTS: "127.0.0.1,localhost,ota-mcp"
+      PORT: "4176"
+      HOST: "0.0.0.0"
+
+  rail-mcp:
+    build: ./deploy/rail-mcp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4177:4177"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  dida-mcp:
+    build: ./deploy/dida-mcp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4178:4178"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TRAVEL_ALLOWED_HOSTS: "127.0.0.1,localhost,dida-mcp"
+      PORT: "4178"
+      HOST: "0.0.0.0"
+
+  travel-data-mcp:
+    build:
+      context: .
+      dockerfile: deploy/travel-data-mcp/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4179:4179"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      - ota-mcp
+      - rail-mcp
+      - dida-mcp
+    environment:
+      TRAVEL_ALLOWED_HOSTS: "127.0.0.1,localhost,travel-data-mcp"
+      FLYAI_API_KEY: ${FLYAI_API_KEY:-}
+      TUNIU_API_KEY: ${TUNIU_API_KEY:-}
+      DIDA_API_KEY: ${DIDA_API_KEY:-}
+      AMAP_API_KEY: ${AMAP_API_KEY:-}
+      TRAVEL_MCP_TOKEN: ${TRAVEL_MCP_TOKEN:-}
+      PORT: "4179"
+      HOST: "0.0.0.0"
+      TRAVEL_USAGE_FILE: "/tmp/usage.json"
+      TRAVEL_OTA_MCP_URL: http://ota-mcp:4176/mcp
+      TRAVEL_12306_MCP_URL: http://rail-mcp:4177/mcp
+      TRAVEL_DIDA_MCP_URL: http://dida-mcp:4178/mcp

@@ -1,0 +1,42 @@
+{
+  "name": "@travel/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "旅行数据源、只读查询工具与 MCP 数据网关",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "./scripts/start-all.sh",
+    "stop": "./scripts/stop-all.sh",
+    "restart": "./scripts/stop-all.sh && ./scripts/start-all.sh",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:trip": "node scripts/smoke-trip.mjs",
+    "smoke:mapkit": "node scripts/smoke-mapkit.mjs",
+    "console:dev": "npm --prefix console run dev",
+    "console:build": "npm --prefix console run build",
+    "console:install": "npm --prefix console ci --ignore-scripts",
+    "test": "node --test test/*.test.mjs",
+    "lint": "node scripts/check-syntax.mjs",
+    "config": "node scripts/gen-config.mjs",
+    "stdio": "node scripts/stdio-bridge.mjs",
+    "gateway": "node --env-file-if-exists=.env deploy/travel-data-mcp/server.mjs",
+    "build:mapkit": "./deploy/mapkit-mcp/build.sh"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    },
+    "./gateway": "./deploy/travel-data-mcp/server.mjs"
+  },
+  "dependencies": {
+    "12306-mcp": "0.3.11",
+    "@fly-ai/flyai-cli": "1.0.16",
+    "tuniu-cli": "1.1.4"
+  },
+  "devDependencies": {
+    "@travel/domain": "workspace:*"
+  }
+}

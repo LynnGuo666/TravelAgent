@@ -1,0 +1,18 @@
+# 本地调用上限（只统计本服务，不等于供应商真实配额）
+# monthly: 每月最大调用次数；enforce: true 时达到上限直接拒绝
+quotas:
+  amap:
+    monthly: 3000
+    enforce: true
+  # flyai:
+  #   monthly: 1000
+  #   enforce: false
+  # tuniu:
+  #   monthly: 1000
+  #   enforce: false
+  # dida:
+  #   monthly: 1000
+  #   enforce: false
+  # duffel:
+  #   monthly: 1000
+  #   enforce: false
