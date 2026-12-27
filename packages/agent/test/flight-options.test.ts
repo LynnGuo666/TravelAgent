@@ -82,6 +82,24 @@ describe('可比较的多段机票', () => {
     expect(book.get('q1.2')).toBeUndefined()
   })
 
+  it('枢纽分段查询未指定航司时沿用总路线的限制，不把途中单段列为到达终点的备选', () => {
+    const book = new EvidenceBook()
+    book.collect('travel_search_transport', {
+      originCity: '长春', destination: '成都', startDate: day, airlineCode: 'CA', flightMode: 'both', arriveBy: '21:30',
+    }, { outboundFlights: [nonstop] })
+    search(book, '长春', '北京', first, flight('MU2222', '龙嘉', '首都', '08:10', '10:10', 740))
+    search(book, '北京', '成都', second, flight('CA4104', '首都', '双流', '18:30', '21:30', 2340),
+      flight('CZ4444', '首都', '双流', '15:10', '18:15', 630), flight('CA4106', '首都', '双流', '20:30', '23:25', 2340))
+    const page = composePage(draft, null, book, now).page!
+    const choice = page.blocks[0]!
+    if (choice.type !== 'choices') throw new Error('缺少交通列表')
+    expect(choice.options.map(o => o.title)).toEqual(['CA2714', 'CA1654 · CA4196', 'CA1654 · CA4104'])
+    const includeLeg = { ...group, options: [...options, { id: 'leg', ref: 'q2.1' }] }
+    expect(() => composePage({ ...draft, blocks: [includeLeg] }, null, book, now)).toThrow(/中转航段/)
+    const mixed = { ...group, options: [options[0], { id: 'via', separateRefs: ['q2.2', 'q3.1'] }] }
+    expect(() => composePage({ ...draft, blocks: [mixed] }, null, book, now)).toThrow(/航司/)
+  })
+
   it('首批优先不同航班的完整价，同时保留跨来源检索和中转机场证据', () => {
     const book = new EvidenceBook()
     const direct = flight('CA4336', '宝安', '双流', '21:00', '23:45', 850)

@@ -4,6 +4,12 @@ import type { Evidence, EvidenceBook, EvidenceGroup } from './evidence.js'
 import { combineSeparateFlights } from './separate-flights.js'
 
 type Reference = { ref?: string; separateRefs?: string[] }
+type Pair = { first: EvidenceGroup; second: EvidenceGroup; query: EvidenceGroup['query']; selected: Option[] }
+
+const pairKey = (a: EvidenceGroup, b: EvidenceGroup) => [a.queryId, a.field, b.queryId, b.field].join('/')
+const carrier = (number: string) => number.slice(0, 2).toUpperCase()
+
+export class InvalidConnection extends Error {}
 
 /** Use the provider's itinerary as the identity, never the supplier's row or the model's id. */
 function itinerary(o: Option) {
@@ -32,11 +38,12 @@ export function separateOption(first?: Evidence, second?: Evidence) {
   }
 }
 
-function directFlights(group: EvidenceGroup) {
+function directFlights(group: EvidenceGroup, airline: unknown) {
   const flights = new Map<string, Evidence>()
   for (const row of group.entries) {
     const key = itinerary(row.option)
     if (!key || !row.directFlight) continue
+    if (typeof airline === 'string' && carrier(row.directFlight.flightNumber) !== airline.toUpperCase()) continue
     const old = flights.get(key)
     if (!old || betterPrice(row.option, old.option)) flights.set(key, row)
   }
@@ -89,17 +96,21 @@ export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked:
 
   for (const item of ranked) add(item, true)
   const groups = new Set<EvidenceGroup>()
-  const pairs = new Map<string, [EvidenceGroup, EvidenceGroup, EvidenceGroup['query']]>()
-  for (const item of refs) {
+  const pairs = new Map<string, Pair>()
+  for (const [index, item] of refs.entries()) {
     if (item.ref) {
       const group = book.groupFor(item.ref)
       // A legacy result with no city pair may mix opposite directions.
       if (group && book.get(item.ref)?.option.transportLeg) groups.add(group)
     } else if (item.separateRefs) {
       const [first, second] = item.separateRefs.map(r => book.groupFor(r))
-      if (first && second) pairs.set(first.queryId + '/' + second.queryId, [first, second, {
+      if (!first || !second) continue
+      const key = pairKey(first, second)
+      const pair: Pair = pairs.get(key) ?? { first, second, selected: [], query: {
         earliestStartTime: first.query.earliestStartTime, latestStartTime: first.query.latestStartTime, arriveBy: second.query.arriveBy,
-      }])
+      } }
+      pair.selected.push(ranked[index]!)
+      pairs.set(key, pair)
     }
   }
   for (const group of groups) {
@@ -113,20 +124,28 @@ export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked:
     // The default flight search may also return nonstops. directFlights below
     // checks single-leg evidence rather than trusting the requested mode.
     const legs = book.flightGroups().filter(leg => leg.field === group.field && leg.query.startDate === startDate &&
-      typeof leg.query.airlineCode === 'string' && leg.query.airlineCode.toUpperCase() === airlineCode.toUpperCase())
+      (!leg.query.airlineCode || String(leg.query.airlineCode).toUpperCase() === airlineCode.toUpperCase()))
     for (const first of legs) {
       const from = first.entries[0]?.option.transportLeg
       if (from?.originCity !== route.originCity || from.destinationCity === route.destinationCity) continue
       for (const second of legs) {
         const to = second.entries[0]?.option.transportLeg
         if (to?.originCity !== from.destinationCity || to.destinationCity !== route.destinationCity) continue
-        pairs.set(first.queryId + '/' + second.queryId, [first, second, group.query])
+        // Anchor a broader hub search to the through route's carrier and deadline.
+        // A manually selected pair must obey the same constraints as auto-filled rows.
+        const key = pairKey(first, second)
+        const selected = pairs.get(key)?.selected ?? []
+        if (selected.some(o => o.flightSegments?.some(leg => carrier(leg.flightNumber) !== airlineCode.toUpperCase())
+          || !withinWindow(o, group.query))) {
+          throw new InvalidConnection('请核对分开出票的航司、出发时间和最终到达时限')
+        }
+        pairs.set(key, { first, second, selected, query: group.query })
       }
     }
   }
-  for (const [first, second, query] of pairs.values()) {
-    const onward = directFlights(second)
-    for (const a of directFlights(first)) for (const b of onward) {
+  for (const { first, second, query } of pairs.values()) {
+    const onward = directFlights(second, query.airlineCode)
+    for (const a of directFlights(first, query.airlineCode)) for (const b of onward) {
       let match
       try { match = separateOption(a, b) } catch { continue }
       if (withinWindow(match, query)) add(match)

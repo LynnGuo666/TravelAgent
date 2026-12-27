@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
 import { cityName, type EvidenceBook } from './evidence.js'
-import { matchingTransport, separateOption } from './matching-transport.js'
+import { InvalidConnection, matchingTransport, separateOption } from './matching-transport.js'
 import { flightTimeCorrections } from './flight-times.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
@@ -189,11 +189,21 @@ function materialise(
     case 'choices': {
       unique(input.options.map(item => item.id), '同一组的选项 id')
       unique(input.options.flatMap(item => item.ref ? [item.ref] : item.separateRefs ? [item.separateRefs.join('/')] : []), '同一组的报价 ref')
+      const segments = new Set(input.options.flatMap(o => o.separateRefs ?? []))
+      if (input.options.some(o => o.ref && segments.has(o.ref))) {
+        throw new DraftError('分开出票的中转航段不能单独当作全程备选，请只保留 separateRefs', 'invalid_connection')
+      }
       const ranked = input.options.map(item => resolveOption(item, input.kind, book, now))
       const prior = previous?.type === 'choices' ? previous.selectedId : undefined
-      const options = input.kind === 'transport' && !input.selectionOnly
-        ? matchingTransport(book, input.options, ranked, previous?.type === 'choices' ? previous.options : [], input.selectedId ?? prior)
-        : ranked
+      let options = ranked
+      if (input.kind === 'transport' && !input.selectionOnly) {
+        try {
+          options = matchingTransport(book, input.options, ranked, previous?.type === 'choices' ? previous.options : [], input.selectedId ?? prior)
+        } catch (error) {
+          if (error instanceof InvalidConnection) throw new DraftError(error.message, 'invalid_connection')
+          throw error
+        }
+      }
       const selectedId = input.selectedId
         ?? options.find(item => item.id === prior)?.id
         ?? options.find(item => item.recommended)?.id
