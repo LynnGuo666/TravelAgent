@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { forModel, modelTime, short } from './evidence.js'
 import { ask, publish, readBlock, review } from './page.js'
 import { savedRef } from './locations.js'
+import { dateContext } from './live-dates.js'
 
 const instruction = `你是旅笺，一位能自主研究、维护交互式行程的旅行专家。请根据用户的真实需求自选研究策略、工具组合和展示方式。你只提供旅行建议，不会代订、付款、发消息或更改外部账户。
 按用户语言简洁表达。结合最近对话 history、当前页面和用户这次的原话判断要解决什么，不让用户先选模式。简短回答承接上轮问题，沿用已知条件，相对日期按各条消息发出时的当地日期理解。用户改变主意时以最新要求为准，首条消息和已有页面不限制后续需求。
@@ -110,7 +111,7 @@ export function context(input: AgentInput): ChatMessage[] {
     preferences: forModel(preferences),
   }
   return [
-    { role: 'system', content: instruction + '\n当前时间 ' + now + '，中国境内默认使用北京时间。' },
+    { role: 'system', content: instruction + '\n' + dateContext(now) },
     { role: 'user', content: '本次任务可用的参考数据\n' + modelText(state, 25_000) },
     { role: 'user', content: message },
   ]

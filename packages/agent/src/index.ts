@@ -5,6 +5,7 @@ import type { AgentInput, AgentResult, Tool } from '@travel/domain'
 import { appendRound, context, internalTools, modelText, turnContext } from './context.js'
 import { describeSavedPoints } from './locations.js'
 import { EvidenceBook, forModel } from './evidence.js'
+import { dateCorrection, expiredDate } from './live-dates.js'
 import { ask, composePage, DraftError, readBlock, review } from './page.js'
 
 export { ModelError } from '@travel/ai'
@@ -143,6 +144,7 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
   const reserveRounds = Math.min(3, Math.max(1, Math.floor(maxRounds / 3)))
   const seen = new Set<string>()
   const failed = new Map<string, number>()
+  const rejectedDates = new Set<string>()
   let callsLeft = maxCalls
   let corrections = 0
   let stalled = 0
@@ -176,6 +178,13 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
     if (!entry.validate(args)) {
       throw new DraftError('参数错误 ' + (entry.validate.errors ?? []).slice(0, 4)
         .map(e => e.instancePath + ' ' + e.message).join('，'))
+    }
+    const expired = expiredDate(call.name, args, input.now)
+    if (expired) {
+      // Give the model one chance to correct its calendar before the stall limit.
+      if (!rejectedDates.size) progressed = true
+      rejectedDates.add(expired)
+      throw new DraftError(dateCorrection(expired, input.now), 'past_date')
     }
     if ((failed.get(cacheKey) ?? 0) >= 2) throw new DraftError('本次查询已失败两次，请换用其他来源或交付已核实内容')
     const hit = cache.get(cacheKey)
@@ -230,7 +239,13 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
       try {
         const args = parseArgs(call)
         if (call.name === 'ask_user') return { reply: ask.parse(args).question, page: null }
-        return composePage(args, input.previous, book, input.now)
+        const result = composePage(args, input.previous, book, input.now)
+        const page = result.page
+        if (!input.previous && page && rejectedDates.size && page.blocks.every(b => b.type === 'text')) {
+          const expired = [page.startDate, page.endDate].find(day => day && rejectedDates.has(day))
+          if (expired) throw new DraftError(dateCorrection(expired, input.now), 'past_date')
+        }
+        return result
       } catch (error) {
         if (!(error instanceof z.ZodError || error instanceof DraftError)) throw error
         diagnostic('invalid_output', call, error)
