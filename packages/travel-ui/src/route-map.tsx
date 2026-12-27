@@ -1,13 +1,15 @@
 import type { Point } from "@travel/domain"
-import { ChevronLeft, ChevronRight, LocateFixed, MapPin } from "lucide-react"
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { ArrowLeft, ChevronLeft, ChevronRight, LocateFixed, MapPin } from "lucide-react"
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { connectPoints, groupPins, pointForMap, tileCoverage, type Tile } from "./geo.js"
-import { LocationLink } from "./location.js"
+import { LocationLink, pointKey, reveal, type MapControls, type Visit } from "./location.js"
 
-type RouteMapProps = { points: Point[]; label: string }
+type RouteMapProps = { points: Point[]; label: string; mapId?: string; controls?: MapControls }
 type MapStatus = ReturnType<typeof tileCoverage> | "unavailable"
 
-function LeafletRoute({ points, label }: RouteMapProps) {
+function LeafletRoute({ points, label, mapId, controls }: RouteMapProps) {
+  const [back, setBack] = useState<Visit | null>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
   const mapNode = useRef<HTMLDivElement>(null)
   const refit = useRef<(() => void) | null>(null)
   const selected = useRef<number | null>(null)
@@ -28,6 +30,38 @@ function LeafletRoute({ points, label }: RouteMapProps) {
     })
     return { rows, path: connectPoints(rows.map(row => row.pos)) }
   }, [points])
+
+  // Register before Leaflet's lazy mount. The normal picker and the in-page
+  // links share the same filtered rows, including when tiles are unavailable.
+  useEffect(() => {
+    if (!mapId || !controls) return
+    let current: Visit | null = null
+    setBack(null)
+    controls.set(mapId, visit => {
+      const index = route.rows.findIndex(row => pointKey(row.point) === visit.pointKey)
+      if (index < 0) return
+      current = visit
+      choose(index)
+      setBack(visit)
+      return () => {
+        if (current !== visit) return
+        current = null
+        setBack(null)
+        choose(null)
+      }
+    })
+    return () => {
+      current = null
+      controls.delete(mapId)
+    }
+  }, [mapId, controls, route, choose])
+
+  useLayoutEffect(() => {
+    const button = backButton.current
+    const area = mapNode.current
+    // The caption can contain many nearby stops or a long supplier note.
+    if (back && button && area) reveal(button, area)
+  }, [back])
 
   useEffect(() => {
     const node = mapNode.current
@@ -195,12 +229,24 @@ function LeafletRoute({ points, label }: RouteMapProps) {
   const approximate = current ? !current.coordinateSystem : route.rows.some(row => !row.point.coordinateSystem)
 
   return (
-    <figure className="tj-map" data-dense={count > 5}>
+    <figure id={mapId} className="tj-map" data-dense={count > 5}>
       <div className="tj-map-surface">
         <div ref={mapNode} className="tj-canvas" role="region" aria-label={label} />
-        <button type="button" className="tj-fit" onClick={() => choose(null)}>
-          <LocateFixed size={15} aria-hidden />全览
-        </button>
+        <div className="tj-map-actions">
+          <button type="button" className="tj-fit" onClick={() => choose(null)}>
+            <LocateFixed size={15} aria-hidden />全览
+          </button>
+          {back && (
+            <button type="button" ref={backButton} className="tj-return"
+              onClick={() => {
+                setBack(null)
+                if (back.button.isConnected) reveal(back.button)
+              }}
+            >
+              <ArrowLeft size={15} aria-hidden />返回{back.from}
+            </button>
+          )}
+        </div>
         {status === "waiting" && <span role="status" className="tj-map-pending">正在载入底图…</span>}
         {status !== "waiting" && status !== "ready" && (
           <div className="tj-map-status" role="status">
@@ -240,9 +286,13 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           </div>
         )}
         <div className="tj-map-note" aria-live="polite">
-          {current
-            ? <>{current.note && <span>{current.note} </span>}<LocationLink point={current}>在地图中打开</LocationLink></>
-            : count > 1 && "虚线表示访问顺序，实际路线请以导航为准。"}
+          {current ? (
+            <>
+              <span className="tj-sr">已定位{current.name}。</span>
+              {current.note && <span>{current.note} </span>}
+              <LocationLink point={current}>在地图中打开</LocationLink>
+            </>
+          ) : count > 1 && "虚线表示访问顺序，实际路线请以导航为准。"}
           {!current && grouped && "点按合并标记可放大查看。"}
           {approximate && <span>{current ? "该地点" : "部分点位"}缺少坐标系标注，按 WGS-84 显示，位置可能有偏差。</span>}
           {count !== points.length && `另有 ${points.length - count} 个坐标超出显示范围。`}
@@ -254,6 +304,7 @@ function LeafletRoute({ points, label }: RouteMapProps) {
 
 // Refreshing task progress can recreate the page object. Keep the same map and viewport.
 export const RouteMap = memo(LeafletRoute, (before, after) =>
+  before.controls === after.controls && before.mapId === after.mapId &&
   before.label === after.label && before.points.length === after.points.length &&
   before.points.every((a, i) => {
     const b = after.points[i]!

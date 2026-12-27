@@ -65,7 +65,7 @@ export function Timeline({ stops }: { stops: Stop[] }) {
             {item.note && <p className="tj-note">{item.note}</p>}
             {(item.point || item.target) && (
               <div className="tj-stop-links">
-                {item.point && <LocationLink point={item.point} />}
+                {item.point && <LocationLink point={item.point} from="日程" />}
                 {item.target && (
                   <a className="tj-related" href={"#" + item.target.anchor}>
                     <Link2 size={14} aria-hidden />随所选{item.target.label}更新

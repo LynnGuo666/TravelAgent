@@ -94,7 +94,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
       </label>
       {(option.point || href) && (
         <div className="tj-option-links">
-          {option.point && <LocationLink point={option.point} />}
+          {option.point && <LocationLink point={option.point} from={selected && block.kind === "stay" ? "住宿" : undefined} />}
           {href && <a href={href} target="_blank" rel="noopener noreferrer">
             查看来源 <ExternalLink size={12} aria-hidden />
           </a>}

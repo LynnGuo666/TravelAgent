@@ -3,10 +3,11 @@ import {
   BedDouble, Check, ClipboardList, Compass, Files, ListChecks, Map,
   NotebookText, Route, Ticket, TriangleAlert, Wallet,
 } from "lucide-react"
-import { useId } from "react"
+import { useContext, useId } from "react"
 import { Budget } from "./budget.js"
 import { Choices } from "./choices.js"
 import { dateLabel } from "./format.js"
+import { MapLinks, useMapLinks } from "./location.js"
 import { RouteMap } from "./route-map.js"
 import { scheduleLinks, Timeline } from "./timeline.js"
 
@@ -51,6 +52,7 @@ function Checklist({ block, onAction, disabled }: Actions & { block: Extract<Blo
 function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageProps & {
   block: Block; schedule: ReturnType<typeof scheduleLinks>
 }) {
+  const links = useContext(MapLinks)
   const target = schedule.targets.get(block.id)
   const labelledBy = useId()
   const Icon = icons[block.type === "choices" ? block.kind : block.type]
@@ -71,7 +73,9 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
       {block.type === "timeline" && <Timeline stops={schedule.timelines.get(block.id) ?? []} />}
       {block.type === "map" && (
         <>
-          {!!block.points.length && <RouteMap points={block.points} label={block.title} />}
+          {!!block.points.length && (
+            <RouteMap points={block.points} label={block.title} mapId={links?.ids.get(block.id)} controls={links?.controls} />
+          )}
           {!!block.unlocated?.length && (
             <p role="status" className="tj-note">所选住宿缺少坐标，地图已隐藏相应位置。请按住宿地址核对。</p>
           )}
@@ -90,7 +94,9 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
 /** Data-driven layout. This renderer never evaluates arbitrary HTML or script supplied by the model. */
 export function TravelPage({ className, ...props }: TravelPageProps) {
   const { page } = props
-  const schedule = scheduleLinks(page, useId())
+  const prefix = useId()
+  const schedule = scheduleLinks(page, prefix)
+  const links = useMapLinks(page, prefix)
   return (
     <div className={["tj-page", className].filter(Boolean).join(" ")}>
       {!!page.warnings?.length && (
@@ -99,7 +105,9 @@ export function TravelPage({ className, ...props }: TravelPageProps) {
           <ul>{page.warnings.map((message, i) => <li key={i}>{message}</li>)}</ul>
         </aside>
       )}
-      {page.blocks.map(block => <BlockSection {...props} schedule={schedule} block={block} key={block.id} />)}
+      <MapLinks.Provider value={links}>
+        {page.blocks.map(block => <BlockSection {...props} schedule={schedule} block={block} key={block.id} />)}
+      </MapLinks.Provider>
     </div>
   )
 }

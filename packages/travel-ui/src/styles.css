@@ -20,7 +20,7 @@
 .tj-page :where(ul, ol, h2, h3, p, dl, dd, figure), .tj-map { margin: 0; padding: 0; }
 .tj-page :where(ul, ol) { list-style: none; }
 .tj-page :where(svg), .tj-map svg { flex-shrink: 0; }
-.tj-map :where(button, select), .tj-expand {
+.tj-map :where(button, select), .tj-expand, .tj-locate {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -74,7 +74,7 @@
   color: var(--tj-muted);
   line-height: 1.75;
 }
-.tj-location, .tj-option-links a, .tj-related {
+.tj-location, .tj-option-links a, .tj-related, .tj-locate {
   display: inline-flex;
   gap: 4px;
   align-items: center;
@@ -87,7 +87,7 @@
   min-height: 27px;
 }
 .tj-location .tj-approx { color: var(--tj-muted); font-size: 12px; white-space: nowrap; }
-.tj-location:hover, .tj-option-links a:hover, .tj-related:hover { text-decoration-color: currentColor; }
+.tj-location:hover, .tj-option-links a:hover, .tj-related:hover, .tj-locate:hover { text-decoration-color: currentColor; }
 
 /* Time axis */
 .tj-stop { display: grid; grid-template-columns: 98px 18px minmax(0, 1fr); gap: 10px; position: relative; }
@@ -125,7 +125,7 @@
 .tj-conflict .tj-related { color: inherit; text-decoration-color: currentColor; }
 .tj-page :is(.tj-stop, .tj-section):focus-visible { outline: 2px solid var(--tj-pine); outline-offset: 3px; }
 @media (pointer: coarse) {
-  .tj-stop-links :is(.tj-location, .tj-related), .tj-conflict .tj-related { min-height: 42px; }
+  .tj-stop-links :is(.tj-location, .tj-related), .tj-locate, .tj-option-links a, .tj-conflict .tj-related { min-height: 42px; }
 }
 
 /* Choice sections, including variable-length vendor names and price notes. */
@@ -262,13 +262,19 @@
   font: 600 13px/1 system-ui, sans-serif;
 }
 .tj-map .tj-pin[aria-pressed="true"] { background-color: var(--tj-orange); outline: 5px solid #b2512e42; }
-.tj-map .tj-fit {
+.tj-map-actions {
+  position: absolute;
+  inset: 10px 60px auto 10px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.tj-map .tj-map-actions button {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  position: absolute;
-  top: 10px;
-  left: 10px;
   min-height: 34px;
   padding: 0 13px;
   font-size: 13px;
@@ -352,7 +358,7 @@
 @media print {
   .tj-option, .tj-stop, .tj-map, .tj-budget-row { break-inside: avoid; }
   .tj-heading { break-after: avoid; }
-  .tj-map .tj-fit, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }
+  .tj-map .tj-map-actions, .tj-locate, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }
 }
 
 .tj-map[data-dense="true"] .tj-canvas { min-height: 324px; }
