@@ -1,0 +1,44 @@
+FROM node:24-bookworm-slim AS manifests
+WORKDIR /app
+RUN npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.23.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/bot/package.json ./apps/bot/
+COPY apps/mcp/package.json ./apps/mcp/
+COPY apps/web/package.json ./apps/web/
+COPY apps/worker/package.json ./apps/worker/
+COPY packages/agent/package.json ./packages/agent/
+COPY packages/ai/package.json ./packages/ai/
+COPY packages/config/package.json ./packages/config/
+COPY packages/domain/package.json ./packages/domain/
+COPY packages/legacy/package.json ./packages/legacy/
+COPY packages/providers/package.json ./packages/providers/
+COPY packages/sdk/package.json ./packages/sdk/
+COPY packages/store/package.json ./packages/store/
+COPY packages/travel-ui/package.json ./packages/travel-ui/
+COPY packages/webhook/package.json ./packages/webhook/
+
+# Share downloads between stages. pnpm may need registry metadata to verify the
+# lockfile, including on installs where every package tarball is already cached.
+FROM manifests AS web
+RUN --mount=type=cache,target=/app/.cache/pnpm-store --mount=type=cache,target=/root/.cache/pnpm \
+    pnpm --filter @travel/web... install --prefer-offline --frozen-lockfile
+COPY packages ./packages
+COPY apps/web ./apps/web
+RUN pnpm --filter @travel/web build
+
+FROM manifests AS dependencies
+RUN --mount=type=cache,target=/app/.cache/pnpm-store --mount=type=cache,target=/root/.cache/pnpm \
+    pnpm install --prod --prefer-offline --frozen-lockfile
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=dependencies /app ./
+COPY packages ./packages
+COPY apps ./apps
+COPY --from=web /app/apps/web/dist ./apps/web/dist
+RUN mkdir -p /app/.data && chown node:node /app/.data
+USER node
+EXPOSE 4180
+CMD ["node","--import","tsx","apps/api/src/main.ts"]

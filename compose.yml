@@ -1,0 +1,82 @@
+name: travel-agent
+x-app: &app
+  image: ${TRAVEL_IMAGE:-travel-agent:local}
+  init: true
+  restart: unless-stopped
+x-runtime: &runtime
+  TRAVEL_DATABASE_URL: postgresql://travel:${POSTGRES_PASSWORD:?Set a random URL-safe POSTGRES_PASSWORD}@db:5432/travel
+  TRAVEL_PUBLIC_URL: ${TRAVEL_PUBLIC_URL:-http://127.0.0.1:4180}
+  TRAVEL_API_KEY: ${TRAVEL_API_KEY:?Set a random TRAVEL_API_KEY with at least 24 bytes}
+  TRAVEL_AI_BASE_URL: ${TRAVEL_AI_BASE_URL:-}
+  TRAVEL_WEBHOOK_URL: ${TRAVEL_WEBHOOK_URL:-}
+  TRAVEL_AI_MODEL: ${TRAVEL_AI_MODEL:-}
+  TRAVEL_AI_API_KEY: ${TRAVEL_AI_API_KEY:-}
+  DIDA_API_KEY: ${DIDA_API_KEY:-}
+  TUNIU_API_KEY: ${TUNIU_API_KEY:-}
+  FLYAI_API_KEY: ${FLYAI_API_KEY:-}
+  TRAVEL_ENABLE_DUFFEL: ${TRAVEL_ENABLE_DUFFEL:-0}
+  DUFFEL_API_KEY: ${DUFFEL_API_KEY:-}
+  AMAP_API_KEY: ${AMAP_API_KEY:-}
+  TRAVEL_MCP_BASE: ${TRAVEL_MCP_BASE:-}
+  TRAVEL_MCP_TOKEN: ${TRAVEL_MCP_TOKEN:-}
+  TRAVEL_CREDENTIAL_KEY: ${TRAVEL_CREDENTIAL_KEY:-}
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: travel
+      POSTGRES_USER: travel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U travel -d travel"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  api:
+    <<: *app
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      <<: *runtime
+      TRAVEL_ADMIN_PASSWORD: ${TRAVEL_ADMIN_PASSWORD:-}
+      TRAVEL_WEB_PASSWORD: ${TRAVEL_WEB_PASSWORD:-}
+      TRAVEL_HOST: 0.0.0.0
+      TRAVEL_EMBED_WORKER: 'false'
+    ports:
+      - "127.0.0.1:${TRAVEL_PORT:-4180}:4180"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4180/healthz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  worker:
+    <<: *app
+    command: ["node","--import","tsx","apps/worker/src/main.ts"]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      <<: *runtime
+      TRAVEL_AI_DIAGNOSTICS: ${TRAVEL_AI_DIAGNOSTICS:-0}
+      TRAVEL_CONCURRENCY: ${TRAVEL_CONCURRENCY:-2}
+      TRAVEL_WEBHOOK_SECRET: ${TRAVEL_WEBHOOK_SECRET:-}
+  bot:
+    <<: *app
+    command: ["node","--import","tsx","apps/bot/src/main.ts"]
+    profiles: ["feishu"]
+    volumes:
+      - bot:/app/.data
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      TRAVEL_API_URL: http://api:4180
+      TRAVEL_API_KEY: ${TRAVEL_API_KEY}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_ALLOW_OPEN_IDS: ${FEISHU_ALLOW_OPEN_IDS:-}
+volumes:
+  data:
+  bot:
