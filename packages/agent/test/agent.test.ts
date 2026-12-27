@@ -61,6 +61,41 @@ function last(messages: readonly ChatMessage[]) {
 }
 
 describe('旅行专家', () => {
+  it('交付时提供精简写作提示，首版可省略副标题和摘要并保留必要提醒', async () => {
+    const page = { ...trip, blocks: [block], warnings: ['雨天改走湖边平路。'] }
+    const reply = '已安排湖边散步和雨天备选。'
+    const model: ChatModel = {
+      async complete(messages, functions) {
+        expect(messages[0]!.content).toMatch(/短标题/)
+        const tool = functions.find(f => f.name === 'publish_page')!
+        expect(tool.parameters).toMatchObject({
+          required: ['reply'],
+          properties: {
+            reply: { description: expect.stringMatching(/变化/) },
+            subtitle: { description: expect.stringMatching(/省略/) },
+            summary: { description: expect.stringMatching(/取舍/) },
+          },
+        })
+        return { content: '', calls: [publish({ ...page, reply })] }
+      },
+    }
+    expect(await createAgent({ model, maxRounds: 1 })(input())).toEqual({ page, reply })
+  })
+
+  it('简短修订不会删节用户要求保留的说明、风险和备注', async () => {
+    const previous: Page = {
+      ...trip, subtitle: '和家人同行', summary: '老人出行，以坡度平缓的步道为主。',
+      warnings: ['避开湿滑路段。'],
+      blocks: [{ id: 'walk', type: 'timeline', title: '湖边散步', date: day,
+        items: [{ title: '沿湖休息', note: '不走台阶，遇到陡坡时沿原路返回。' }] }],
+    }
+    const title = '湖畔慢游'
+    const reply = '已改名。'
+    const model = script(publish({ title, reply }))
+    const result = await createAgent({ model })(input({ previous, message: '只改名为湖畔慢游，保留原文' }))
+    expect(result).toEqual({ page: { ...previous, title }, reply })
+  })
+
   it('允许自主追问，不会在缺少信息时强制运行查询或创建页面', async () => {
     const execute = vi.fn(stay.execute)
     const model = script(call('ask_user', { question: '从哪里出发？' }))

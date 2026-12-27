@@ -15,7 +15,8 @@ const place = z.string().regex(/^(?:q\d+\.\d+(?:\.s\d+)?|p[1-9]\d{0,2}\.[1-9]\d{
 const shared = { id, title }
 const option = z.strictObject({
   id, ref: ref.optional(), title: title.optional(), subtitle: text.optional(),
-  description: text.optional(), recommended: z.boolean().optional(),
+  description: text.describe('只补充影响选择的差异或推荐理由，如票种适用人群。卡片已有的信息不重复，无补充则省略。').optional(),
+  recommended: z.boolean().optional(),
   estimate: z.strictObject({
     amount: z.number().min(0).max(1e9), currency: z.string().regex(/^[A-Z]{3}$/),
     basis: z.enum(['person', 'group']), note: title,
@@ -27,7 +28,9 @@ const block = z.discriminatedUnion('type', [
   z.strictObject({ ...shared, type: z.literal('map'), pointRefs: z.array(place).min(1).max(150) }),
   z.strictObject({ ...shared, type: z.literal('timeline'), date: z.iso.date().optional(),
     items: z.array(z.strictObject({
-      time: text.max(40).optional(), title, note: text.nullish(), pointRef: place.nullish(),
+      time: text.max(40).optional(), title,
+      note: text.describe('只补充实用信息，如换乘缓冲、预约限制或备用路线。').nullish(),
+      pointRef: place.nullish(),
       choiceId: id.describe('关联同页 transport 或 stay 的 choices 块 id。班次与酒店信息随所选方案变化。').optional(),
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
@@ -39,7 +42,10 @@ const block = z.discriminatedUnion('type', [
 ])
 
 export const publish = z.strictObject({
-  reply: text.max(1000), title: title.optional(), subtitle: text.optional(), summary: text.optional(),
+  reply: text.max(1000).describe('默认用一句话说结果，修订只说变化和必要影响，不复述行程。'),
+  title: title.describe('短标题，如「杭州慢游」。').optional(),
+  subtitle: text.describe('可省略。不要复述日期、人数或主标题。').optional(),
+  summary: text.describe('仅在有重要取舍时写一句，避免逐日概述。').optional(),
   destination: title.optional(), startDate: z.iso.date().optional(), endDate: z.iso.date().optional(),
   travellers: z.number().int().min(1).max(100).optional(), warnings: z.array(title).max(100).optional(),
   blocks: z.array(block).max(100).optional(), removeBlockIds: z.array(id).max(100).optional(),
