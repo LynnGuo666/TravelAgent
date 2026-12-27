@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { runCli } from './run-cli.mjs';
 import { isoLocal, price } from './normalize.mjs';
 import { parseCoordinate, parseCoordinateSystem } from '../providers/coordinates.mjs';
@@ -6,6 +7,15 @@ import { flyaiFlightArgs } from '../../deploy/ota-mcp/flyai-options.mjs';
 export function unwrapFlyai(payload) {
   if (payload?.status !== 0) throw new Error(`飞猪查询失败：${String(payload?.message || '未知错误').slice(0, 100)}`);
   return Array.isArray(payload?.data?.itemList) ? payload.data.itemList : [];
+}
+
+// 分时段重查会改变结果顺序，同一套航班号也可能隔天转机。按每段实际时刻和机场去重。
+function flightId(segments) {
+  const route = segments.map(leg => [
+    leg.flightNumber, leg.departureAt, leg.arrivalAt, leg.departureCode || leg.departureAirport,
+    leg.arrivalCode || leg.arrivalAirport, leg.cabinClass,
+  ]);
+  return createHash('sha256').update(JSON.stringify(route)).digest('hex').slice(0, 24);
 }
 
 export function normalizeFlyaiTransport(rows, kind) {
@@ -34,16 +44,29 @@ export function normalizeFlyaiTransport(rows, kind) {
       operatingCarrier: null, operatingCarrierCode: null, operatingFlightNumber: null,
       aircraftModel: null, aircraftCode: null, mealIncluded: null,
       cabinClass: segment.seatClassName || null,
-      departureAirport: segment.depStationName || null, departureCode: segment.depStationCode || null, departureTerminal: segment.depTerm || null,
-      arrivalAirport: segment.arrStationName || null, arrivalCode: segment.arrStationCode || null, arrivalTerminal: segment.arrTerm || null,
+      departureAirport: segment.depStationName || segment.depStationShortName || null,
+      departureCode: segment.depStationCode || null, departureTerminal: segment.depTerm || null,
+      arrivalAirport: segment.arrStationName || segment.arrStationShortName || null,
+      arrivalCode: segment.arrStationCode || null, arrivalTerminal: segment.arrTerm || null,
       departureAt: isoLocal(segment.depDateTime), arrivalAt: isoLocal(segment.arrDateTime),
       durationMinutes: Number(segment.duration) || null,
       baggage: { carryOnPieces: null, checkedPieces: null, weightKg: null }, amenities: null,
     })) : undefined;
+    // 只有同一机场的换乘才能直接比较当地时钟，不按始末两地的时区猜测中间航段。
+    if (flightSegments?.some((leg, i) => {
+      if (!leg.departureAt || !leg.arrivalAt) return true;
+      const previous = flightSegments[i - 1];
+      return previous && leg.departureCode && leg.departureCode === previous.arrivalCode
+        && leg.departureAt <= previous.arrivalAt;
+    })) return [];
+    const via = flightSegments ? segments.reduce((sum, leg) =>
+      sum + (Array.isArray(leg.stopInfos) ? leg.stopInfos.length : 0), 0) : 0;
+    const id = item.id || (flightSegments ? flightId(flightSegments) : `${departureAt}-${number}-${index}`);
     const common = {
-      id: `flyai-${kind}-${item.id || `${departureAt}-${number}-${index}`}`, provider: '飞猪 FlyAI',
-      departureAt, arrivalAt, totalPrice, currency: totalPrice === null ? null : 'CNY', stops: Math.max(0, segments.length - 1),
-      origin: first.depStationName || first.depCityName || '', destination: last.arrStationName || last.arrCityName || '',
+      id: `flyai-${kind}-${id}`, provider: '飞猪 FlyAI',
+      departureAt, arrivalAt, totalPrice, currency: totalPrice === null ? null : 'CNY', stops: segments.length - 1 + via,
+      origin: first.depStationName || flightSegments?.[0].departureAirport || first.depCityName || '',
+      destination: last.arrStationName || flightSegments?.at(-1).arrivalAirport || last.arrCityName || '',
       bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
       priceBasis, priceComplete: false, ...(masked && { priceMasked: true }),
     };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flyaiFlightArgs, flyaiFlightInput } from '../deploy/ota-mcp/flyai-options.mjs';
-import { searchFlyai } from '../server/ota/flyai.mjs';
+import { normalizeFlyaiTransport, searchFlyai } from '../server/ota/flyai.mjs';
 import { runCli } from '../server/ota/run-cli.mjs';
 
 const route = { origin: '深圳', destination: '成都', date: '2027-01-08' };
@@ -66,4 +66,44 @@ test('只有飞猪机票已确认的范围内无票响应视为空结果，保�
     await assert.rejects(flight(async () => response), /飞猪查询失败/);
   }
   await assert.rejects(searchFlyai('train', '深圳', '成都', route.date, async () => noFlights), /飞猪查询失败/);
+});
+
+const first = {
+  marketingTransportName: '国航', marketingTransportNo: 'CA3639',
+  depStationCode: 'SZX', depStationName: '宝安国际机场', depDateTime: '2027-01-08 08:50:00',
+  arrStationCode: 'YCU', arrStationShortName: '运城', arrDateTime: '2027-01-08 11:30:00',
+};
+const next = {
+  marketingTransportName: '国航', marketingTransportNo: 'CA2702',
+  depStationCode: 'YCU', depStationName: '运城机场', depDateTime: '2027-01-08 14:55:00',
+  arrStationCode: 'TFU', arrStationName: '天府国际机场', arrDateTime: '2027-01-08 17:00:00',
+};
+const journey = (...segments) => ({ journeys: [{ segments }] });
+
+test('同日转机逐段保留当地起降时间和机场，跨窗口 ID 稳定且与隔日转机分开', () => {
+  const today = journey(first, next);
+  const tomorrow = journey(first, { ...next, depDateTime: '2027-01-09 14:55:00', arrDateTime: '2027-01-09 17:00:00' });
+  const [sameDay, later] = normalizeFlyaiTransport([today, tomorrow], 'flight');
+  const [changedOrder] = normalizeFlyaiTransport([tomorrow, today], 'flight');
+  assert.equal(later.id, changedOrder.id);
+  assert.notEqual(sameDay.id, later.id);
+  assert.equal(sameDay.flightNumber, 'CA3639 · CA2702');
+  assert.equal(sameDay.stops, 1);
+  assert.equal(sameDay.flightSegments[0].arrivalAirport, '运城');
+  assert.deepEqual(sameDay.flightSegments.map(s => [s.marketingCarrierCode, s.operatingCarrierCode,
+    s.departureCode, s.departureAt, s.arrivalCode, s.arrivalAt]), [
+    ['CA', null, 'SZX', '2027-01-08T08:50:00', 'YCU', '2027-01-08T11:30:00'],
+    ['CA', null, 'YCU', '2027-01-08T14:55:00', 'TFU', '2027-01-08T17:00:00'],
+  ]);
+});
+
+test('缺失或倒置的同机场换乘排除，单航班经停不拆成换乘', () => {
+  const rows = normalizeFlyaiTransport([
+    journey({ ...first, arrDateTime: null }, next),
+    journey(first, { ...next, depDateTime: '2027-01-08 11:25:00' }),
+    journey({ ...first, stopInfos: [{ duration: 25 }] }),
+  ], 'flight');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].flightSegments.length, 1);
+  assert.equal(rows[0].stops, 1);
 });
