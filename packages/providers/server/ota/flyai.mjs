@@ -44,7 +44,7 @@ export function normalizeFlyaiTransport(rows, kind) {
       departureAt, arrivalAt, totalPrice, currency: totalPrice === null ? null : 'CNY', stops: Math.max(0, segments.length - 1),
       origin: first.depStationName || first.depCityName || '', destination: last.arrStationName || last.arrCityName || '',
       bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
-      priceBasis, priceComplete: false,
+      priceBasis, priceComplete: false, ...(masked && { priceMasked: true }),
     };
     return [kind === 'flight' ? { ...common, airline: first.marketingTransportName || '', airlineCode: flightSegments[0]?.marketingCarrierCode,
       flightNumber: number, flightSegments, fareBrand: null, changePolicy: null, refundPolicy: null, mealIncluded: null,

@@ -28,6 +28,7 @@ test('飞猪试用返回 2x 时保留真实列车与席别，明确告知隐藏�
     assert.equal(row.currency, null);
     assert.equal(row.priceComplete, false);
     assert.match(row.priceBasis, /隐藏.*票价/);
+    assert.equal(row.priceMasked, true);
   }
   assert.equal(summarizeOffers(rows).pricedCount, 0);
 });
@@ -39,6 +40,7 @@ test('飞猪完整数字只作参考价，未知值、无车次和空行不误�
   assert.equal(rows[0].priceComplete, false);
   assert.equal(rows[1].totalPrice, null);
   assert.doesNotMatch(rows[1].priceBasis, /隐藏/);
+  assert.equal(rows[1].priceMasked, undefined);
   assert.equal(summarizeOffers(rows).lowestCompletePrice, null);
   const [flight] = normalizeFlyaiTransport([journey('300', { ...train, marketingTransportNo: 'FM9103' })], 'flight');
   assert.equal(flight.totalPrice, 300);
