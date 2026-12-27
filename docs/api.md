@@ -1,24 +1,59 @@
 # 旅笺 API
 
-默认 http://127.0.0.1:4180 ，JSON 类型参考 packages/domain/src/index.ts。
-客户端配置 TRAVEL_API_URL、TRAVEL_API_KEY。所有时间为 ISO 日期时间。
-服务端调用用 Authorization: Bearer <TRAVEL_API_KEY>，可加 X-Travel-User 指定隔离用户（只对受信服务密钥生效，默认 default）。浏览器本机模式自动分配 HttpOnly 会话，公网模式需 POST /v1/session {key:string} 换 cookie（返回 {ok:true}）。分享页 /t/:id?k=:token 在请求中加 X-Trip-Token 授权对应行程及其任务（可读写，不能列出其它行程或管理偏好）。不要把该令牌发给外站。Task.url 和 Trip.url 是带令牌的绝对地址。
-错误为 {error:{code:string,message:string}}，401 需要认证、404 行程或任务不可访问、409 冲突、422 输入错误。POST 创建/追问支持 Idempotency-Key。任务运行中对该行程的并行写入返回 409。
+默认地址为 `http://127.0.0.1:4180`。请求与响应使用 UTF-8 JSON。时间为 ISO 格式，班次保留当地车站或机场时间，查询时刻用带时区的时间戳。字段类型见 [领域契约](../packages/domain/src/index.ts)。接入示例见 [SDK](../packages/sdk/README.md) 和 [任务 MCP](../apps/mcp/README.md)。
 
-- GET /v1/config → {aiConfigured:boolean,authRequired:boolean,authenticated:boolean} 不需要登录
-- DELETE /v1/session → {ok:true} 清除浏览器会话
-- POST /v1/tasks {message:string,preferences?:Record<string,unknown>,demo?:boolean} → 202 Task；显式 demo 不调用 AI，可直接浏览独立样例
-- GET /v1/tasks/:id → Task
-- GET /v1/tasks/:id/events → SSE，event: task，data 为 TaskEvent，id 为 seq，支持 Last-Event-ID 或 ?after=0，终态关闭
-- POST /v1/tasks/:id/cancel {} → Task
-- GET /v1/trips → {trips:TripSummary[]} 最近更新优先
-- GET /v1/trips/:id → Trip
-- POST /v1/trips/:id/messages {message:string,revision:number} → 202 Task
-- POST /v1/trips/:id/actions {revision:number,action:Action} → Trip
-- GET /v1/trips/:id/versions → {versions:Version[]} 新版在前
-- GET /v1/trips/:id/versions/:revision → {version:Version,page:Page,confirmed:boolean}
-- POST /v1/trips/:id/restore {revision:number,targetRevision:number} → Trip，创建新版本
-- GET /v1/preferences → {preferences:Record<string,unknown>}
-- PUT /v1/preferences {preferences:Record<string,unknown>} → 同结构，整体覆盖
+## 一次规划
 
-Task.status 仅 queued/running 为非终态，needs_input 表示需要用户补信息，原页面保留。revision 从 0 开始，任何页面变更（含选择、确认和恢复）都会递增。确认只记录意向，不会下单。示例方案可以自行勾选、切换、恢复，不支持 AI 追问。网页上提供入口另开真实会话。
+1. 用 `POST /v1/tasks` 提交自然语言需求。服务立即返回 202 和一个 Task。保存其 `id`、`tripId`，将私密 `url` 提供给发起人。
+2. 订阅任务事件、轮询或等待签名回调。只要任务处于 `queued`、`running` 就仍在处理。中断订阅不影响运行。
+3. `needs_input` 时将 `reply` 转给用户。收到补充后先读取行程当前 `revision`，再向同一行程的 `messages` 接口提交。每次追问生成独立任务，沿用同一个页面链接。
+4. `completed` 后读取行程获取最新页面和消息。遇到 `cancelled` 或 `failed` 时保留原行程，失败原因在 `error`。取消由客户端显式发起。
+
+下面的请求会调用实际模型。把 `TRAVEL_API_KEY` 放在发起请求的受信服务环境中。可在请求 JSON 中增加 `"demo":true` 进行不调用模型的演练。示例只能选择、确认和恢复，不能追问。
+
+```sh
+curl --fail-with-body -sS "${TRAVEL_API_URL:-http://127.0.0.1:4180}/v1/tasks" \
+  -H "Authorization: Bearer $TRAVEL_API_KEY" \
+  -H "X-Travel-User: example-user" \
+  -H "Idempotency-Key: example-request-001" \
+  -H "Content-Type: application/json" \
+  --data '{"message":"下周从上海去杭州两天，喜欢散步，给我火车和酒店备选。"}'
+```
+
+## 身份和数据范围
+
+- **服务端** 采用 `Authorization: Bearer <TRAVEL_API_KEY>`。可加 `X-Travel-User` 标识隔离用户，默认 `default`。只能由受信服务从已验证身份生成。该密钥能指定其他用户，不能交给浏览器、终端用户或模型。
+- **网页** 本机独立模式自动分配 HttpOnly 会话。口令模式通过 `POST /v1/session` 以 `{"key":"..."}` 换取会话，所有持有口令的人共用 `default`。注销使用 `DELETE /v1/session`。
+- **私密链接** `/t/:id?k=:token` 的令牌通过 `X-Trip-Token` 发送。只可读写该行程及它的任务，不能创建另一条行程、访问列表或访问个人偏好。此方式不要同时发送 Bearer。Task.url 和 Trip.url 都含该令牌，避免写入日志或公开频道。
+- 公共探活 `GET /healthz` 验证 API 和存储连接。`GET /v1/config` 返回 `aiConfigured`、`authRequired` 和 `authenticated`。前者仅表示模型配置通过本地校验。
+
+## 任务和行程
+
+| 方法与路径 | 请求体或参数 | 成功响应 |
+| --- | --- | --- |
+| POST `/v1/tasks` | `{message,preferences?,demo?}` | 202 Task |
+| GET `/v1/tasks/:id` | — | Task |
+| GET `/v1/tasks/:id/events` | `Last-Event-ID` 或 `?after=0` | SSE，终态后关闭 |
+| POST `/v1/tasks/:id/cancel` | `{}` | Task |
+| GET `/v1/trips` | — | `{trips:TripSummary[]}`，最近更新的 100 条 |
+| GET `/v1/trips/:id` | — | Trip，含最新任务、页面与最近 200 条对话 |
+| POST `/v1/trips/:id/messages` | `{message,revision}` | 202 Task |
+| POST `/v1/trips/:id/actions` | `{revision,action}` | Trip |
+| GET `/v1/trips/:id/versions` | — | `{versions:Version[]}`，新版在前 |
+| GET `/v1/trips/:id/versions/:revision` | — | `{version,page,confirmed}` |
+| POST `/v1/trips/:id/restore` | `{revision,targetRevision}` | Trip，新增一版 |
+| GET / PUT `/v1/preferences` | PUT 传 `{preferences}`，整体替换 | `{preferences}` |
+
+每个 SSE 事件为 `event: task`，`id` 为递增的 `seq`，`data` 为 `{seq,task}`。断线后从最后处理的序号续接。可选的 [Webhook](../packages/webhook/README.md) 只通知终态，采用固定的部署级接收地址。任务终态与通知记录同时入库。投递失败从 5 秒开始指数退避，最多尝试 8 次。接收方按事件 `id` 去重，收到后使用自己原有的受信身份查询任务。
+
+## 修改与冲突
+
+版本从 0 开始，新页面、选择、勾选、确认和恢复都会递增。每种动作分别提交。确认仅记录意向。改选会撤销确认，恢复旧版也需重新确认。
+
+```json
+{"revision":1,"action":{"type":"select","blockId":"out","optionId":"first"}}
+```
+
+清单使用 `{"type":"check","blockId":"todo","itemId":"id","checked":true}`，确认使用 `{"type":"confirm"}`。ID 以返回的页面为准。时间轴的 `choiceId` 指向交通或住宿备选组，改选时重新解析日程。若与相邻时间相冲突，向用户展示 `conflict` 字段。地图中关联的住宿点随之变化，缺失坐标时暂存于 `unlocated`。预算用 `@travel/domain` 的 `calculateBudget(page)` 按币种、整段住宿和出行人数计算。
+
+创建与追问可指定 `Idempotency-Key`，重试复用相同标识和请求体。一次新操作使用新标识。请求体最大 64 KiB，消息最长 8000 字符。错误返回 `{error:{code,message}}`。401 需认证，403 来源被拒绝，404 无访问权限或记录不存在，409 表示有任务在处理、版本已改变或幂等键冲突。收到 409 时重新读取行程并核对改动。413、422 分别表示请求过大或字段无效。
