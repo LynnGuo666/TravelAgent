@@ -4,7 +4,8 @@
  *
  *   node scripts/smoke-mapkit.mjs
  */
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { checkMapkitSample } from './mapkit-sample.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -16,8 +17,6 @@ if (!fs.existsSync(BIN)) {
   process.exit(1);
 }
 
-const child = spawn(BIN, [], { stdio: ['pipe', 'pipe', 'inherit'] });
-
 const requests = [
   { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } } },
   { jsonrpc: '2.0', method: 'notifications/initialized' },
@@ -25,34 +24,15 @@ const requests = [
   { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mapkit_search_places', arguments: { query: '上海 外滩', limit: 1 } } },
 ];
 
-for (const request of requests) child.stdin.write(`${JSON.stringify(request)}\n`);
-child.stdin.end();
-
-let buffer = '';
-let failures = 0;
-child.stdout.on('data', chunk => { buffer += chunk.toString(); });
-child.on('close', () => {
-  for (const line of buffer.split('\n')) {
-    if (!line.trim()) continue;
-    const message = JSON.parse(line);
-    if (message.id === 1) {
-      console.log(`✅ initialize → ${message.result.serverInfo.name} ${message.result.serverInfo.version}`);
-    } else if (message.id === 2) {
-      const names = message.result.tools.map(tool => tool.name);
-      console.log(`✅ tools/list → ${names.length} 个：${names.join(', ')}`);
-      if (names.length !== 4) failures += 1;
-    } else if (message.id === 3) {
-      if (message.result?.isError) {
-        failures += 1;
-        console.log(`❌ 搜索失败：${message.result.content[0].text}`);
-      } else {
-        const data = JSON.parse(message.result.content[0].text);
-        const first = data.results[0];
-        console.log(`✅ 搜索 → ${first.name} (${first.latitude},${first.longitude})`);
-        console.log(`   coordinateSystem=${data.coordinateSystem}`);
-      }
-    }
-  }
-  console.log(failures === 0 ? '\n全部通过' : `\n${failures} 项异常`);
-  process.exit(failures === 0 ? 0 : 1);
+const child = spawnSync(BIN, [], {
+  input: requests.map(request => JSON.stringify(request)).join('\n') + '\n',
+  encoding: 'utf8', timeout: 30000,
+  env: { HOME: process.env.HOME, PATH: process.env.PATH, LANG: process.env.LANG, TMPDIR: process.env.TMPDIR },
 });
+try {
+  const sample = checkMapkitSample(child);
+  console.log('MapKit 初始化及 4 个工具验证通过，上海外滩样例返回有效坐标。', sample.coordinateSystem);
+} catch (error) {
+  console.error('MapKit 自检未通过。', error.message);
+  process.exitCode = 1;
+}
