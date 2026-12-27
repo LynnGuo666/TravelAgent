@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createProviders } from '../index.mjs';
 import { tools } from '../server/tools.mjs';
 import { searchTransport } from '../server/mcp-data/transport.mjs';
 import { normalizeRailDirect, normalizeRailTransfers } from '../server/providers/rail12306.mjs';
@@ -137,4 +138,24 @@ test('先筛后回退，默认和自定义来源顺序均生效，指定单一�
   assert.deepEqual(Object.keys(limited.timings), ['rail12306.train']);
   assert.ok(limited.warnings.some(message => message.includes('不能推断为无票')));
   assert.ok(!limited.warnings.some(message => message.includes('其他出发日期')));
+});
+
+test('远程调用拒绝不合法的到达约束和旧网关忽略本次时限的结果，不影响未限时查询', async t => {
+  const transport = createProviders({ baseUrl: 'https://gateway.invalid', gatewayToken: '' })
+    .find(tool => tool.name === 'travel_search_transport');
+  let echo;
+  const request = t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    const input = JSON.parse(body).params.arguments;
+    const structuredContent = { queriedAt: day + 'T05:00:00Z', query: { ...input, arriveBy: echo } };
+    return Response.json({ id: 1, result: { structuredContent } });
+  });
+  await assert.rejects(transport.execute({ ...query, days: 2 }), /往返.*分别单程/);
+  await assert.rejects(transport.execute({ ...query, arriveBy: '09:72' }), /arriveBy.*HH:mm/);
+  assert.equal(request.mock.callCount(), 0);
+  await transport.execute({ ...query, arriveBy: undefined });
+  await assert.rejects(transport.execute(query), /网关.*arriveBy/);
+  echo = '12:30';
+  await assert.rejects(transport.execute(query), /网关.*arriveBy/);
+  echo = query.arriveBy;
+  assert.equal((await transport.execute(query)).query.arriveBy, query.arriveBy);
 });

@@ -172,9 +172,7 @@ function priorityRank(order, provider) {
   return index < 0 ? 99 : index;
 }
 
-export async function searchTransport(input, credentials = {}, providers = createRequestProviders(credentials), policy) {
-  const originCity = city(input.originCity, '出发城市');
-  const destination = city(input.destination, '目的地');
+export function resolveTransportDates(input) {
   const startDate = date(input.startDate);
   const hasReturnDate = input.returnDate !== undefined && input.returnDate !== null && input.returnDate !== '';
   const requestedDays = input.days === undefined || input.days === null ? null : days(input.days);
@@ -189,6 +187,13 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const returnDate = oneWay ? null : hasReturnDate ? date(input.returnDate) : addDays(startDate, requestedDays - 1);
   if (returnDate && returnDate < startDate) throw new Error('返程日期不能早于出发日期');
   const spanDays = oneWay ? 1 : Math.round((Date.parse(`${returnDate}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86400000) + 1;
+  return { startDate, oneWay, arriveBy, returnDate, spanDays };
+}
+
+export async function searchTransport(input, credentials = {}, providers = createRequestProviders(credentials), policy) {
+  const originCity = city(input.originCity, '出发城市');
+  const destination = city(input.destination, '目的地');
+  const { startDate, oneWay, arriveBy, returnDate, spanDays } = resolveTransportDates(input);
   const requested = input.priorities ?? {};
   if (typeof requested !== 'object' || Array.isArray(requested)) throw new Error('优先级格式无效');
   const priorities = { ...requested, ...policy?.priorities };

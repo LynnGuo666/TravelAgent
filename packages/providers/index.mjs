@@ -2,10 +2,14 @@ import { tools, callLocalTool, createLocalCaller, describeTool } from './server/
 import { resolvePolicy } from './server/source-policy.mjs';
 import { withSignal } from './server/providers/http-client.mjs';
 import { parseMcpResponse } from './server/mcp-response.mjs';
+import { resolveTransportDates } from './server/mcp-data/transport.mjs';
 
 export { mapkitAvailable } from './server/providers/mapkit.mjs';
 
 async function callGateway(url, name, args, signal, token) {
+  // 旧网关会忽略不认识的参数。发出请求前先拒绝错误时限，再核对网关实际采用的条件。
+  const arriveBy = name === 'travel_search_transport' && args?.arriveBy !== undefined
+    ? resolveTransportDates(args).arriveBy : undefined;
   const response = await fetch(url, {
     method: 'POST', signal, redirect: 'error',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
@@ -17,6 +21,9 @@ async function callGateway(url, name, args, signal, token) {
   if (!reply?.result || reply.id !== 1 || reply.result.isError) throw new Error('旅行数据网关查询失败，不能据此判断余票');
   const value = reply.result.structuredContent ?? JSON.parse(reply.result.content?.find(item => item.type === 'text')?.text);
   if (!value?.queriedAt) throw new Error('网关未返回查询时间，无法确认报价口径，请升级旅行数据网关');
+  if (arriveBy && value.query?.arriveBy !== arriveBy) {
+    throw new Error('网关未确认最晚到达时间 arriveBy，无法采用本次结果，请升级旅行数据网关');
+  }
   return value;
 }
 
