@@ -1,3 +1,30 @@
+/* Keep the local sort control next to the section heading, outside the radio group. */
+.tj-section--choices:has(> .tj-order) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+}
+.tj-section--choices:has(> .tj-order) > :is(.tj-heading, .tj-order) { margin-bottom: 12px; }
+.tj-options, .tj-expand { grid-column: 1 / -1; }
+.tj-order-button {
+  color: var(--tj-pine);
+  background: var(--tj-tint);
+  font-size: 13px;
+  gap: 6px;
+  padding: 0 12px;
+  min-height: 40px;
+}
+/* HeroUI portals the menu outside .tj-page. */
+.tj-order-menu {
+  min-width: 150px;
+  color: var(--ink, hsl(var(--heroui-foreground)));
+  background: var(--surface, hsl(var(--heroui-content1)));
+  border: 1px solid var(--line, hsl(var(--heroui-divider)));
+}
+.tj-order-menu [role^="menuitem"] { min-height: 40px; }
+.tj-order-menu [aria-checked="true"] { color: var(--pine, inherit); background: var(--tint, hsl(var(--heroui-default-100))); }
+
 /* The card itself is not a button. A radio changes the choice and the
    neighbouring disclosure and map links work in read-only previews too. */
 .tj-options { display: grid; gap: 10px; }
@@ -65,6 +92,8 @@
   gap: 2px 8px;
 }
 .tj-offer-name strong { font-size: 16px; line-height: 1.5; font-weight: 650; }
+.tj-offer-name strong:has(svg) { display: inline-flex; align-items: center; gap: 6px; }
+.tj-offer-name strong svg { color: var(--tj-pine); }
 .tj-offer-name small { font-size: 12px; color: var(--tj-muted); }
 .tj-rec { height: 20px; padding: 0 6px; color: var(--tj-warning, #98411f); background: var(--tj-accent-surface, #fae8db); }
 .tj-rec-label { font-size: 12px; font-weight: 550; padding: 0; }
@@ -132,6 +161,7 @@
 .tj-expand { display: flex; margin: 6px auto 0; min-height: 42px; font-size: 14px; }
 .tj-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (pointer: coarse) {
+  .tj-order-button, .tj-order-menu [role^="menuitem"] { min-height: 44px; }
   .tj-option-links summary { min-height: 42px; }
   .tj-option-links { padding-bottom: 4px; }
 }
@@ -162,6 +192,7 @@
   .tj-price small { display: inline; margin-left: 5px; }
 }
 @media print {
+  .tj-order, .tj-order-menu { display: none; }
   .tj-option-links details::details-content { content-visibility: visible; }
   .tj-option-links .tj-more { display: none; }
 }

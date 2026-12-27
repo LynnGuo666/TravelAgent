@@ -1,13 +1,19 @@
-import { Button, Card, Chip } from "@heroui/react"
+import { Button, Card, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from "@heroui/react"
 import type { Block, Option, Quote } from "@travel/domain"
-import { ArrowRight, Check, ChevronDown, ExternalLink, MapPin } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowRight, Check, ChevronDown, ExternalLink, MapPin, Plane, TrainFront } from "lucide-react"
 import { useId, useState } from "react"
 import { departure, hasDayLabel, money, observedTime, quoteBasis, quoteStatus, safeUrl } from "./format.js"
 import type { Actions } from "./page.js"
 import { LocationLink } from "./location.js"
 import { ChoiceConflicts, type Conflict } from "./timeline.js"
+import { orderTransport, type TransportOrder } from "./transport-order.js"
 
 type ChoiceBlock = Extract<Block, { type: "choices" }>
+
+function durationLabel(minutes: number) {
+  if (minutes < 60) return minutes + "分钟"
+  return Math.floor(minutes / 60) + "小时" + (minutes % 60 ? minutes % 60 + "分" : "")
+}
 
 function journey(option: Option) {
   const from = departure(option.departureAt)
@@ -98,7 +104,12 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   const details = foldNote || !!option.description || !!href
   const dayInHeading = !!(route.day && details && hasDayLabel(block.title, route.day))
   const subtitle = option.subtitle !== option.title ? option.subtitle : undefined
-  const fare = block.kind === "transport" && details && subtitle
+  const transport = block.kind === "transport"
+  const mode = transport && option.transportMode
+  const duration = transport && option.durationMinutes ? durationLabel(option.durationMinutes) : undefined
+  const tags = duration ? option.tags?.filter(tag =>
+    tag !== duration && tag.replace(/\s/g, "") !== option.durationMinutes + "分钟") : option.tags
+  const fare = transport && details && subtitle
   const fareId = useId()
   const describedBy = [selected && conflicts?.length && noticeId, fare && fareId].filter(Boolean).join(" ")
   return (
@@ -110,10 +121,15 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
         <span className="tj-radio" aria-hidden><Check size={13} strokeWidth={3} /></span>
         <span className="tj-option-body">
           <span className="tj-offer-name">
-            <strong>{option.title}</strong>
+            <strong>
+              {mode === "flight" && <Plane size={17} role="img" aria-label="飞机" />}
+              {mode === "train" && <TrainFront size={17} role="img" aria-label="火车" />}
+              {option.title}
+            </strong>
             {option.recommended && <Chip as="span" size="sm" color="secondary" variant="flat"
               classNames={{ base: "tj-rec", content: "tj-rec-label" }}>推荐</Chip>}
-            {option.tags?.map((tag, i) => <small key={i}>{tag}</small>)}
+            {duration && <small>{duration}</small>}
+            {tags?.map((tag, i) => <small key={i}>{tag}</small>)}
             {route.day && !dayInHeading && <small>{route.day}</small>}
           </span>
           {hasPrice && <Amount quote={quote} />}
@@ -169,19 +185,53 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
 
 const PREVIEW_LENGTH = 4
 
+function OrderMenu({ block, view, onOrder }: {
+  block: ChoiceBlock; view: ReturnType<typeof orderTransport>; onOrder: (order: TransportOrder) => void
+}) {
+  const labels: Record<TransportOrder, string> = {
+    recommended: block.options.some(option => option.recommended) ? "推荐优先" : "默认排序",
+    price: "低价优先", departure: "早出发", arrival: "早到达", duration: "耗时最短",
+    train: "火车优先", flight: "飞机优先",
+  }
+  const title = block.title + "排序"
+  return (
+    <div className="tj-order">
+      <Dropdown placement="bottom-end" classNames={{ content: "tj-order-menu" }}>
+        <DropdownTrigger>
+          <Button type="button" variant="flat" size="sm" radius="full" className="tj-order-button"
+            aria-label={title + "，当前" + labels[view.current]}>
+            <ArrowDownWideNarrow size={16} aria-hidden /> {labels[view.current]}
+          </Button>
+        </DropdownTrigger>
+        <DropdownMenu aria-label={title} selectionMode="single" disallowEmptySelection selectedKeys={[view.current]}
+          onAction={key => {
+            const order = view.available.find(item => item === key)
+            if (order) onOrder(order)
+          }}>
+          {view.available.map(key => <DropdownItem key={key}>{labels[key]}</DropdownItem>)}
+        </DropdownMenu>
+      </Dropdown>
+    </div>
+  )
+}
+
 export function Choices({ block, labelledBy, onAction, disabled, conflicts }: Actions & {
   block: ChoiceBlock; labelledBy: string; conflicts?: Conflict[]
 }) {
   const [expanded, setExpanded] = useState(false)
+  const [order, setOrder] = useState<TransportOrder>("recommended")
   const name = useId()
-  const preview = new Set(block.options.slice(0, PREVIEW_LENGTH).map(option => option.id))
+  const view = block.kind === "transport" && block.options.length > 1 ? orderTransport(block.options, order) : undefined
+  const options = view?.options ?? block.options
+  const preview = new Set(options.slice(0, PREVIEW_LENGTH).map(option => option.id))
   // Keep the current selection visible even if it isn't one of the first options.
-  if (block.selectedId && block.options.some(option => option.id === block.selectedId)) preview.add(block.selectedId)
-  const hidden = block.options.length - preview.size
+  if (block.selectedId && options.some(option => option.id === block.selectedId)) preview.add(block.selectedId)
+  const hidden = options.length - preview.size
   return (
     <>
+      {view && view.available.length > 1 && <OrderMenu block={block} view={view} onOrder={setOrder} />}
       <div className="tj-options" role="radiogroup" aria-labelledby={labelledBy} id={name}>
-        {block.options.map(option =>
+        {options.map(option =>
           (expanded || preview.has(option.id)) &&
           <ChoiceRow key={option.id} {...{ block, option, name, onAction, disabled, conflicts }} />
         )}
