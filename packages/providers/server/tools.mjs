@@ -53,7 +53,7 @@ export const tools = [
       sortBy: { type: 'string', enum: ['departure', 'arrival', 'duration', 'price'], description: '排序字段；省略时先按 priorities 再按出发时间' },
       sortReverse: { type: 'boolean', description: '是否倒序，默认 false' },
     }, required: ['originCity', 'destination', 'startDate'] } },
-  { name: 'travel_search_stays', description: '通过道旅 MCP 查询酒店，nightlyPrice 是每晚均价，totalPrice 是全程总价。仅 priceComplete 为 true 的报价可计入预算。',
+  { name: 'travel_search_stays', description: '通过道旅 MCP 查询酒店，nightlyPrice 是每晚参考价，totalPrice 是全程总价。仅 priceComplete 为 true 的报价可计入预算。',
     inputSchema: { type: 'object', properties: { city: string, area: string, checkInDate: string, stayNights: { ...integer, minimum: 1, maximum: 21 },
       budget: { type: ['number', 'null'], description: '每晚预算（元）；省略或 null 时不限' },
       size: { ...integer, minimum: 1, maximum: 30, description: '返回条数上限，默认 12' } }, required: ['city', 'checkInDate', 'stayNights'] } },

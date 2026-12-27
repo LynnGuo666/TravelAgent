@@ -52,7 +52,7 @@ const tools = createProviders({
 | 工具 | 使用须知 |
 | --- | --- |
 | `travel_search_transport` | 默认优先使用 12306 查询火车，失败时回退 OTA。显式传 `sources` 可按来源交叉查询。未指定返程日期及天数时按单程处理。按出发日切换车次命名规则。按币种分别比较，仅将 `priceComplete: true` 的完整价格计入合计。 |
-| `travel_search_stays` | 道旅返回的 `nightlyPrice` 是每晚均价，`totalPrice` 是全程总价。入住日期、晚数、金额和币种无法核实时保留原始线索，避免把每晚均价当作总价。 |
+| `travel_search_stays` | 道旅返回的 `nightlyPrice` 是每晚参考价，`totalPrice` 是全程总价。入住日期、晚数、金额和币种无法核实时保留原始线索，避免把每晚参考价当作总价。 |
 | `travel_search_attractions` | 区分请求日期 `requestedDate` 和实际起价日期 `priceDate`。标记 `startingPrice` 或 `priceComplete: false` 的价格需要另行核实。 |
 | `travel_search_places` | 飞猪 POI 搜索，按供应商返回提供名称、地址和票务信息。 |
 | `travel_map_geocode`、`travel_map_reverse_geocode`、`travel_map_search_places`、`travel_map_directions` | 读取 `coordinateSystem` 和 `fallbackFrom`。高德为 GCJ-02，OSM 为 WGS-84。地理编码与路线查询应使用同一来源。OSM 公交耗时标为 `estimated`，不能作换乘指引。 |
