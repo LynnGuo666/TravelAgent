@@ -310,6 +310,9 @@ export function Home({ config }: { config: Config }) {
           {pending === 'demo' ? <Spinner /> : <BookOpen size={16} />} 浏览示例行程 <ArrowRight size={15} />
         </button>
       </section>
+      <footer className="home-footer">
+        <a href="/admin">管理</a>
+      </footer>
       {panel === 'trips' && <TripList onClose={() => setPanel(null)} />}
       {panel === 'preferences' && (
         <Preferences onClose={() => setPanel(null)} onSaved={() => setSaved(true)} />

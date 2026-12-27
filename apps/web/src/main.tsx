@@ -8,6 +8,7 @@ import './base.css'
 import { Home } from './Home'
 
 const Workspace = lazy(() => import('./Workspace'))
+const Admin = lazy(() => import('./admin/Admin'))
 const route = location.pathname.match(/^\/t\/([\w-]+)\/?$/)
 const token = route && new URLSearchParams(location.search).get('k')
 const invalidToken = !!token && !/^[A-Za-z0-9_-]{16,256}$/.test(token)
@@ -97,17 +98,17 @@ function Bootstrap() {
       <Unavailable reason="请确认行程链接是否完整。" />
     )
 
-  return (
-    <Suspense
-      fallback={
-        <main className="center-state" aria-busy="true">
-          <Spinner />
-        </main>
-      }
-    >
-      <Workspace id={route[1]} api={tripClient} config={config} />
-    </Suspense>
-  )
+  return <Workspace id={route[1]} api={tripClient} config={config} />
 }
 
-createRoot(document.getElementById('root')!).render(<Bootstrap />)
+createRoot(document.getElementById('root')!).render(
+  <Suspense
+    fallback={
+      <main className="center-state" aria-busy="true">
+        <Spinner />
+      </main>
+    }
+  >
+    {/^\/admin\/?$/.test(location.pathname) ? <Admin /> : <Bootstrap />}
+  </Suspense>,
+)

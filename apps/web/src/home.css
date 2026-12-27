@@ -10,6 +10,9 @@
   padding: 24px clamp(22px, 4.3vw, 76px); display: flex; align-items: center; justify-content: space-between;
 }
 .home-nav nav { display: flex; align-items: center; gap: 10px; color: var(--pine); }
+.home-footer { position: absolute; right: clamp(16px, 3vw, 40px); bottom: max(14px, env(safe-area-inset-bottom)); }
+.home-footer a { display: block; border-radius: 30px; padding: 8px 14px; background: #f9f8f4de; color: var(--pine); font-size: 13px; }
+.home-footer a:hover { background: white; }
 .home-nav .button.secondary { border-radius: 30px; padding-inline: 17px; }
 .greeting {
   margin: clamp(40px, 9svh, 128px) auto 0;
