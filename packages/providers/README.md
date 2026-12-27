@@ -44,7 +44,7 @@ const tools = createProviders({
 
 - 可禁用上述各组中的来源，以及酒店 `dida` 和独立的 `trip`。禁用飞猪也会停用其 POI 搜索。禁用来源在发起请求前被排除，不能用工具参数重新启用。
 - 未改动的组保留默认行为。自定义的火车组按启用且已配置的顺序逐个查询，仅为失败、直达不完整或没有匹配结果的方向回退。显式指定 `sources` 时，只在指定范围内比价。航班、门票按来源顺序展示，明确指定交通排序时仍以该字段为准。Duffel 仍须单独启用并显式指定。
-- 地图自动回退仅尝试支持本次查询的启用来源。路线含途经点时仅高德支持，不能省略途经点后用其他来源替代。单独指定已禁用地图来源会返回错误。
+- 地图自动回退仅尝试支持本次查询的启用来源。路线含途经点时仅支持高德驾车，最多 16 个。其他方式请拆成多段查询。单独指定已禁用地图来源会返回错误。
 - `TRAVEL_MCP_BASE` 或 `baseUrl` 指定的远程聚合网关无法保证遵守应用端策略。传入自定义策略会在创建工具集时抛错，不会发送查询。可省略策略、保留全部默认值，或传 `baseUrl: null` 在本机执行自定义策略。
 
 ## 数据与报价
@@ -61,6 +61,26 @@ const tools = createProviders({
 12306 社区 MCP、飞猪 CLI 和途牛 CLI 版本固定在本包及独立服务各自的依赖清单。服务端可设置 `FLYAI_API_KEY`、`TUNIU_API_KEY`、`DIDA_API_KEY`、`AMAP_API_KEY`。飞猪有无密钥试用模式，结果取决于上游。macOS 可执行 `pnpm build:mapkit` 启用本地 Apple MapKit。可分别设置 `TRAVEL_12306_MCP_URL`、`TRAVEL_OTA_MCP_URL`、`TRAVEL_DIDA_MCP_URL` 指向可信独立服务的完整 `/mcp` 地址。
 
 Duffel 默认关闭。需在服务端同时设置 `TRAVEL_ENABLE_DUFFEL=1`、`DUFFEL_API_KEY`，且查询显式传 `travelTypes: ['flight'], sources: ['duffel']`。优先传大写三位 IATA 代码。仅调用官方[地点建议](https://duffel.com/docs/api/v2/places/get-place-suggestions)和[机票报价](https://duffel.com/docs/api/offer-requests/create-offer-request)，按 1 位成人经济舱单程查询。展示各航段实际承运方及原币种，报价可能过期。
+
+### 地图定位与路线
+
+从地点或地址查询结果取出经纬度和原始 `coordinateSystem`。高德使用 `GCJ-02`，OpenStreetMap 使用 `WGS-84`。Apple MapKit 依据[本地助手](./deploy/mapkit-mcp/main.swift)的区域规则区分两种制式，返回缺少有效标注时保留未知状态。未确认制式的地点可按名称和城市重新查询。
+
+```js
+// start 和 end 是核对过名称、城市与坐标系的地点查询结果。
+const signal = AbortSignal.timeout(30_000)
+const point = ({ lat, lng, coordinateSystem }) => ({ lat, lng, coordinateSystem })
+const reverse = tools.find(t => t.name === 'travel_map_reverse_geocode')
+const directions = tools.find(t => t.name === 'travel_map_directions')
+await reverse.execute(point(start), signal)
+await directions.execute({
+  mode: 'walking', origin: point(start), destination: point(end),
+}, signal)
+```
+
+- 反查在顶层传 `coordinateSystem`。路线在起点、终点和各途经点分别传同一制式，也可在顶层统一声明。制式混用、标记不全或与指定来源冲突时会报错。自动选择只会回退到启用且兼容的来源。切换制式须重新定位，单独修改标签会导致位置偏移。
+- 兼容完全未声明制式的旧调用。此时 `inputCoordinateSystem` 为 `null`，`warnings` 会提示风险。结果中的 `coordinateSystem` 只表示返回数据的制式，无法证明输入位置正确。
+- OpenStreetMap 的公交耗时根据驾车时间估算，`estimated` 为 `true`。秒和分钟使用同一估值，公交里程、换乘和导航步骤不可用。
 
 ### 12306 MCP 0.3.11 的铁路查询
 
