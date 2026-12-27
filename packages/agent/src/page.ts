@@ -35,7 +35,9 @@ const block = z.discriminatedUnion('type', [
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
-    options: z.array(option).min(1).max(100), selectedId: id.optional() }),
+    options: z.array(option).min(1).max(100)
+      .describe('按用户要求的数量精选。同日同向同城市对的飞机和火车合为一组，去返程分组。'),
+    selectedId: id.optional() }),
   z.strictObject({ ...shared, type: z.literal('checklist'), removeItemIds: z.array(id).max(100).optional(),
     items: z.array(z.strictObject({ id, text: title, checked: z.boolean().optional() })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('budget'), note: text.optional() }),
@@ -48,7 +50,10 @@ export const publish = z.strictObject({
   summary: text.describe('仅在有重要取舍时写一句，避免逐日概述。').optional(),
   destination: title.optional(), startDate: z.iso.date().optional(), endDate: z.iso.date().optional(),
   travellers: z.number().int().min(1).max(100).optional(), warnings: z.array(title).max(100).optional(),
-  blocks: z.array(block).max(100).optional(), removeBlockIds: z.array(id).max(100).optional(),
+  blocks: z.array(block).max(100)
+    .describe('只查交通且有候选时，先列交通 choices 再列 budget，默认省略说明和时间轴。修订只提交改动的块。')
+    .optional(),
+  removeBlockIds: z.array(id).max(100).optional(),
   order: z.array(id).max(100).optional(),
   selections: z.array(z.strictObject({ blockId: id, optionId: id })).max(100).optional(),
 })
@@ -207,6 +212,12 @@ function staleBlock(previous: Page, patch: Partial<Page>, block: Block) {
   })
 }
 
+function oppositeLegs(a?: Option, b?: Option) {
+  return !!a?.transportLeg && !!b?.transportLeg &&
+    a.transportLeg.originCity === b.transportLeg.destinationCity &&
+    a.transportLeg.destinationCity === b.transportLeg.originCity
+}
+
 function checkDates(page: Page) {
   const outside = (value?: string) => value && ((page.startDate && value < page.startDate) ||
     (page.endDate && value > page.endDate))
@@ -237,6 +248,14 @@ function checkDates(page: Page) {
       if (b.kind === 'transport' && departure) {
         const route = o.origin && o.destination ? [o.origin, o.destination] : [o.title, o.departureAt]
         reserve(b.id, JSON.stringify(['transport', departure, ...route]))
+        // Station pairs can differ between alternatives, e.g. 北京南 → 上海虹桥 and PEK → SHA.
+        if (o.transportLeg && q?.date === departure) {
+          const { originCity, destinationCity } = o.transportLeg
+          reserve(b.id, JSON.stringify(['transport-cities', departure, originCity, destinationCity]))
+          if (b.options.some(other => oppositeLegs(o, other))) {
+            throw new DraftError(b.id + ' 同时包含去程和返程，请分成两个 choices 分别选择和计费', 'mixed_directions')
+          }
+        }
       }
       if (b.kind === 'ticket' && q?.evidenceId && (q.visitDate || q.date)) {
         reserve(b.id, JSON.stringify(['ticket', q.visitDate || q.date, q.evidenceId]))
@@ -259,8 +278,9 @@ function checkRetainedLinks(previous: Page, page: Page, changed: Set<string>) {
       if (a?.type !== 'choices' || b?.type !== 'choices') continue
       const old = a.options.find(o => o.id === a.selectedId)
       const next = b.options.find(o => o.id === b.selectedId)
-      const reversed = a.kind === 'transport' && old?.origin && old.destination && old.origin !== old.destination &&
-        old.origin === next?.destination && old.destination === next.origin
+      const reversed = a.kind === 'transport' && (oppositeLegs(old, next) ||
+        (old?.origin && old.destination && old.origin !== old.destination &&
+          old.origin === next?.destination && old.destination === next.origin))
       if (a.kind !== b.kind || reversed) {
         throw new DraftError('备选组 ' + choiceId + ' 的用途或方向已变，请同步更新日程 ' + day.id +
           ' 的 choiceId 和安排，或沿用原有用途。', 'stale_choice')

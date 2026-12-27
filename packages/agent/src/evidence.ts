@@ -3,6 +3,7 @@ import { OptionSchema, PointSchema, type Option, type Point, type Quote } from '
 type Row = Record<string, unknown>
 type Category = 'stay' | 'ticket' | 'transport' | 'place'
 type Evidence = { kind: Category; option: Option }
+type Transport = Pick<Option, 'transportMode' | 'transportLeg'>
 type Entry = Evidence & {
   ref: string
   alternateSeats?: { ref: string; name: string; amount: number; availability: string }[]
@@ -104,7 +105,34 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
   }
 }
 
-function asEvidence(kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string): Evidence | undefined {
+function cityName(value: unknown) {
+  const name = short(value)
+  if (!/^\p{L}[\p{L}\p{M} ·.'’-]{0,99}$/u.test(name)) return
+  return name.replace(/^(\p{Script=Han}{2,})市$/u, '$1').toUpperCase()
+}
+
+// A station name or an airport code alone cannot prove which cities a search connected.
+function transportLeg(field: string, args: Row, parent: Row): Option['transportLeg'] {
+  const echo = isRow(parent.query) ? parent.query : {}
+  const source = args.originCity != null || args.destination != null ? args : echo
+  function city(key: 'originCity' | 'destination') {
+    const value = cityName(source[key])
+    if (echo[key] != null && cityName(echo[key]) !== value) return
+    return value
+  }
+  const from = city('originCity')
+  const to = city('destination')
+  if (!from || !to || from === to) return
+  if (field.startsWith('return')) {
+    if (echo.oneWay === true) return
+    return { originCity: to, destinationCity: from }
+  }
+  return { originCity: from, destinationCity: to }
+}
+
+function asEvidence(
+  kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string, transport?: Transport,
+): Evidence | undefined {
   const title = kind === 'transport' ? short(row.trainNumber || row.flightNumber || row.airline) :
     short(row.name || row.formattedAddress || row.productName)
   if (!title) return
@@ -123,9 +151,8 @@ function asEvidence(kind: Category, field: string, row: Row, parent: Row, args: 
   }
   const parsed = OptionSchema.safeParse({
     id: 'candidate', title, subtitle: subtitle || undefined, tags: tags.length ? tags : undefined,
-    ...(kind === 'transport' && {
-      // The allowlisted result bucket identifies the mode even when service codes overlap.
-      transportMode: field.endsWith('Trains') ? 'train' : 'flight',
+    ...(transport && {
+      ...transport,
       durationMinutes: typeof row.durationMinutes === 'number' && Number.isSafeInteger(row.durationMinutes)
         && row.durationMinutes > 0 ? row.durationMinutes : undefined,
     }),
@@ -222,6 +249,7 @@ export class EvidenceBook {
       return {
         rows, section: {
           queryId: group.queryId, field: group.field, count: group.entries.length,
+          transportLeg: group.entries[0]?.option.transportLeg,
           sample: [] as ReturnType<typeof brief>[],
         },
       }
@@ -254,9 +282,17 @@ export class EvidenceBook {
       ? new Date(output.queriedAt).toISOString() : new Date().toISOString()
     const groups: { field: string; entries: Entry[] }[] = []
     for (const [field, kind] of Object.entries(fields[tool]!)) {
+      let transport: Transport | undefined
+      if (kind === 'transport') {
+        // Only materialise requested buckets, even if an older gateway returned more.
+        const transportMode = field.endsWith('Trains') ? 'train' : 'flight'
+        if (args.oneWay === true && field.startsWith('return')) continue
+        if (Array.isArray(args.travelTypes) && !args.travelTypes.includes(transportMode)) continue
+        transport = { transportMode, transportLeg: transportLeg(field, args, output) }
+      }
       const entries: Entry[] = []
       for (const row of rows(output[field])) {
-        const evidence = asEvidence(kind, field, row, output, args, observedAt)
+        const evidence = asEvidence(kind, field, row, output, args, observedAt, transport)
         if (!evidence) continue
         const ref = search.id + '.' + (search.entries.length + 1)
         this.indexed.set(ref, evidence)
@@ -273,7 +309,7 @@ export class EvidenceBook {
               ...row, id: short(row.id, 70) + '/' + name, totalPrice: price,
               seatClass: name, seatAvailability: availability, seatsAvailable: seat.count,
               priceBasis: name + '票价，预订前以供应商为准',
-            }, output, args, observedAt)
+            }, output, args, observedAt, transport)
             if (!other || other.option.quote?.status !== 'quoted') continue
             const seatRef = ref + '.s' + (choices.length + 1)
             this.indexed.set(seatRef, other)

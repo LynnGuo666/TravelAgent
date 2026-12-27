@@ -40,6 +40,8 @@ export const OptionSchema = z.object({
   recommended: z.boolean().optional(),
   quote: QuoteSchema.optional(),
   transportMode: z.enum(['flight', 'train']).optional(),
+  // The directed city pair survives revisions even when a switch changes both stations.
+  transportLeg: z.object({ originCity: label, destinationCity: label }).optional(),
   durationMinutes: z.number().int().positive().optional(),
   departureAt: z.string().max(50).optional(),
   arrivalAt: z.string().max(50).optional(),

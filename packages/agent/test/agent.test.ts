@@ -74,6 +74,7 @@ describe('旅行专家', () => {
             reply: { description: expect.stringMatching(/变化/) },
             subtitle: { description: expect.stringMatching(/省略/) },
             summary: { description: expect.stringMatching(/取舍/) },
+            blocks: { description: expect.stringMatching(/只查交通.*choices.*budget.*时间轴/) },
           },
         })
         return { content: '', calls: [publish({ ...page, reply })] }
@@ -102,6 +103,50 @@ describe('旅行专家', () => {
     const result = await createAgent({ model })(input({ tools: [{ ...stay, execute }] }))
     expect(result).toEqual({ reply: '从哪里出发？', page: null })
     expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('纯自然语言查差旅，模型可按到站时限检索并在同程重复计费后纠正为单一备选组', async () => {
+    const message = '1 月 5 日从北京去上海出差，下午一点前到站或落地，飞机和高铁怎么选？'
+    const search = { originCity: '北京', destination: '上海', startDate: day, oneWay: true,
+      travelTypes: ['flight', 'train'], arriveBy: '13:00' }
+    const execute = vi.fn(async () => {
+      const fare = { provider: '测试', currency: 'CNY', priceComplete: true, departureAt: day + 'T08:00:00' }
+      return {
+        outboundTrains: [{ ...fare, trainNumber: 'G1', origin: '北京南', destination: '上海虹桥',
+          arrivalAt: day + 'T12:30:00', totalPrice: 550 }],
+        outboundFlights: [{ ...fare, flightNumber: 'MU1', origin: 'PEK', destination: 'SHA',
+          arrivalAt: day + 'T10:30:00', totalPrice: 650 }],
+      }
+    })
+    const transport = { name: 'travel_search_transport', description: '查票', inputSchema: { type: 'object' }, execute }
+    const lodging = vi.fn(stay.execute)
+    const head = { reply: '已比较可按时抵达的班次。', title: '京沪差旅' }
+    const outbound = { id: 'out', type: 'choices', title: '去程', kind: 'transport' }
+    const rail = { id: 'rail', ref: 'q1.1' }, air = { id: 'air', ref: 'q1.2' }
+    const model = script(messages => {
+      expect(messages.at(-1)!.content).toBe(message)
+      expect(messages[0]!.content).toContain('不追问住宿和景点')
+      expect(messages[0]!.content).toContain('arriveBy')
+      expect(messages[0]!.content).toContain('只查火车票')
+      expect(messages[0]!.content).toContain('不分析数据源')
+      expect(messages[0]!.content).toContain('指定的总数或每类数量')
+      return call(transport.name, search)
+    }, publish({ ...head, blocks: [
+      { ...outbound, options: [rail] }, { ...outbound, id: 'another', options: [air] },
+    ] }), messages => {
+      expect(last(messages).reason).toMatch(/重复费用/)
+      return publish({ ...head, blocks: [
+        { ...outbound, options: [rail, air] }, { id: 'cost', type: 'budget', title: '交通费用' },
+      ] })
+    })
+    const result = await createAgent({ model })(input({ message, tools: [transport, { ...stay, execute: lodging }] }))
+    expect(execute).toHaveBeenCalledExactlyOnceWith(search, expect.any(AbortSignal))
+    expect(lodging).not.toHaveBeenCalled()
+    expect(result.page!.blocks).toMatchObject([
+      { kind: 'transport', options: [{ transportMode: 'train' }, { transportMode: 'flight' }] },
+      { type: 'budget' },
+    ])
+    expect(calculateBudget(result.page!).items.map(item => item.total)).toEqual([550])
   })
 
   it('使用真实供应商数据，整段两晚房费只计一次，门票起价、未含税机票不进入合计', async () => {
