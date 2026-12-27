@@ -1,5 +1,6 @@
 import { controllerFor } from './http-client.mjs';
 import { recordUsage } from './usage.mjs';
+import { numeric, parseCoordinate } from './coordinates.mjs';
 import { assertQuota } from '../quota.mjs';
 
 const V3 = 'https://restapi.amap.com/v3';
@@ -8,14 +9,10 @@ const V4 = 'https://restapi.amap.com/v4';
 const QUOTA_CODES = new Set(['10003', '10044', '10045']);
 
 const text = value => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
-const numeric = value => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
 const point = location => {
-  if (typeof location !== 'string') return { lat: null, lng: null };
-  const [lng, lat] = location.split(',').map(Number);
-  return { lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null };
+  const pair = typeof location === 'string' ? location.split(',') : [];
+  const coordinates = pair.length === 2 ? parseCoordinate(pair[1], pair[0]) : null;
+  return coordinates || { lat: null, lng: null };
 };
 
 function amapError(payload) {

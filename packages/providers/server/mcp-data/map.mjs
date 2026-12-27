@@ -2,6 +2,7 @@ import { geocode, reverseGeocode, searchPlaces, directions } from '../providers/
 import { callMapkitTool, mapkitAvailable } from '../providers/mapkit.mjs';
 import * as osm from '../providers/osm.mjs';
 import { city } from './validation.mjs';
+import { numeric, parseCoordinate, parseCoordinateSystem } from '../providers/coordinates.mjs';
 
 const MODES = new Set(['driving', 'walking', 'transit', 'bicycling']);
 const PROVIDERS = new Set(['auto', 'amap', 'mapkit', 'osm']);
@@ -24,22 +25,29 @@ function pointOf(value, label) {
   };
 }
 
+// The native helper can return e.g. “GCJ-02（与高德同源…）” or “WGS-84”.
+// Keep the provider's own label. Missing labels are not a license to guess.
+function mapkitSystem(payload) {
+  const note = payload?.coordinateSystem;
+  return parseCoordinateSystem(typeof note === 'string' ? note.split(/[（(]/, 1)[0] : null);
+}
+
 export function normalizeMapkitDirection(payload, mode) {
-  const distanceKm = Number(payload?.distanceKm);
-  const durationMinutes = Number(payload?.durationMinutes);
+  const distanceKm = numeric(payload?.distanceKm);
+  const durationMinutes = numeric(payload?.durationMinutes);
   return {
     provider: 'Apple MapKit',
-    coordinateSystem: 'GCJ-02',
+    coordinateSystem: mapkitSystem(payload),
     coordinateNote: typeof payload?.coordinateSystem === 'string' ? payload.coordinateSystem : null,
     mode,
-    distanceMeters: Number.isFinite(distanceKm) ? Math.round(distanceKm * 1000) : null,
-    distanceKm: Number.isFinite(distanceKm) ? distanceKm : null,
-    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
-    stepCount: Number.isFinite(Number(payload?.stepCount)) ? Number(payload.stepCount) : null,
+    distanceMeters: distanceKm === null ? null : Math.round(distanceKm * 1000),
+    distanceKm,
+    durationMinutes,
+    stepCount: numeric(payload?.stepCount),
     steps: Array.isArray(payload?.steps)
       ? payload.steps.map(step => ({
         instruction: step?.instruction || '',
-        distanceMeters: Number.isFinite(Number(step?.distanceMeters)) ? Number(step.distanceMeters) : null,
+        distanceMeters: numeric(step?.distanceMeters),
       }))
       : [],
     geometry: Array.isArray(payload?.geometry) ? payload.geometry : null,
@@ -52,9 +60,8 @@ export function normalizeMapkitDirection(payload, mode) {
 export function normalizeMapkitGeocode(payload, address) {
   const results = Array.isArray(payload?.results) ? payload.results : [];
   const places = results.flatMap(item => {
-    const lat = Number(item?.latitude);
-    const lng = Number(item?.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    const point = parseCoordinate(item?.latitude, item?.longitude);
+    if (!point) return [];
     const parts = [item?.administrativeArea, item?.locality, item?.name].filter(Boolean);
     return [{
       formattedAddress: parts.join('') || address,
@@ -63,8 +70,7 @@ export function normalizeMapkitGeocode(payload, address) {
       district: null,
       adcode: null,
       level: 'MapKit',
-      lat,
-      lng,
+      ...point,
       name: item?.name || null,
       country: item?.country || null,
       postalCode: item?.postalCode || null,
@@ -72,7 +78,7 @@ export function normalizeMapkitGeocode(payload, address) {
   });
   return {
     provider: 'Apple MapKit',
-    coordinateSystem: 'GCJ-02',
+    coordinateSystem: mapkitSystem(payload),
     count: places.length,
     places,
     ...(payload?.coordinateSystem ? { coordinateNote: String(payload.coordinateSystem) } : {}),
@@ -82,11 +88,10 @@ export function normalizeMapkitGeocode(payload, address) {
 export function normalizeMapkitReverse(payload) {
   const row = payload?.result;
   if (!row || typeof row !== 'object') throw new Error('MapKit 没有返回地址');
-  const lat = Number(row.latitude);
-  const lng = Number(row.longitude);
+  const location = parseCoordinate(row.latitude, row.longitude);
   return {
     provider: 'Apple MapKit',
-    coordinateSystem: 'GCJ-02',
+    coordinateSystem: mapkitSystem(payload),
     address: [row.administrativeArea, row.locality, row.subLocality, row.thoroughfare, row.subThoroughfare]
       .filter(Boolean).join('') || row.name || null,
     components: {
@@ -98,7 +103,7 @@ export function normalizeMapkitReverse(payload) {
       township: null,
       street: row.thoroughfare || null,
       number: row.subThoroughfare || null,
-      ...(Number.isFinite(lat) && Number.isFinite(lng) ? { location: { lat, lng } } : {}),
+      ...(location ? { location } : {}),
     },
     count: 0,
     pois: [],
@@ -110,18 +115,16 @@ export function normalizeMapkitReverse(payload) {
 export function normalizeMapkitPlaces(payload, query) {
   const results = Array.isArray(payload?.results) ? payload.results : [];
   const places = results.flatMap(item => {
-    const lat = Number(item?.latitude);
-    const lng = Number(item?.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    const point = parseCoordinate(item?.latitude, item?.longitude);
+    if (!point) return [];
     return [{
-      id: String(item?.name || `${lat},${lng}`),
+      id: String(item?.name || `${point.lat},${point.lng}`),
       name: String(item?.name || query),
       type: item?.category || null,
       typecode: null,
       address: item?.address || null,
       tel: item?.phone || null,
-      lat,
-      lng,
+      ...point,
       rating: null,
       cost: null,
       photos: [],
@@ -129,7 +132,7 @@ export function normalizeMapkitPlaces(payload, query) {
   });
   return {
     provider: 'Apple MapKit',
-    coordinateSystem: 'GCJ-02',
+    coordinateSystem: mapkitSystem(payload),
     count: places.length,
     places,
     ...(payload?.coordinateSystem ? { coordinateNote: String(payload.coordinateSystem) } : {}),

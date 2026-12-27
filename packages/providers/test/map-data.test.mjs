@@ -128,7 +128,7 @@ test('geocode / search / reverse 参数校验', async () => {
 });
 
 test('normalizeMapkitDirection 把 km 转米', () => {
-  const result = normalizeMapkitDirection({ distanceKm: 3.2, durationMinutes: 15, steps: [{ instruction: 'x', distanceMeters: 3200 }] }, 'driving');
+  const result = normalizeMapkitDirection({ coordinateSystem: 'GCJ-02（中国区）', distanceKm: 3.2, durationMinutes: 15, steps: [{ instruction: 'x', distanceMeters: 3200 }] }, 'driving');
   assert.equal(result.distanceMeters, 3200);
   assert.equal(result.coordinateSystem, 'GCJ-02');
   assert.equal(result.steps[0].distanceMeters, 3200);

@@ -1,5 +1,6 @@
 import { controllerFor } from './http-client.mjs';
 import { recordUsage } from './usage.mjs';
+import { numeric, parseCoordinate } from './coordinates.mjs';
 
 // OSM 免密钥方案：高德 Key 被回收、MapKit 只能在 macOS 上跑，Linux 部署缺一个可用的兜底。
 // 三个服务都是公共实例：
@@ -17,11 +18,6 @@ const OSRM = {
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const UA = 'travel-mcp/0.1 (+https://github.com/lynn/travel-mcp)';
 
-const numeric = value => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
-
 async function get(url, timeoutMs = 10000) {
   const response = await fetch(url, {
     headers: { 'User-Agent': UA, Accept: 'application/json' },
@@ -36,9 +32,8 @@ export function normalizePhotonGeocode(payload, fallbackName) {
     const properties = feature?.properties || {};
     const coordinates = feature?.geometry?.coordinates;
     if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
-    const lat = numeric(coordinates[1]);
-    const lng = numeric(coordinates[0]);
-    if (lat === null || lng === null) return [];
+    const point = parseCoordinate(coordinates[1], coordinates[0]);
+    if (!point) return [];
     const name = properties.name || properties.street || fallbackName;
     const parts = [properties.state, properties.city, properties.district, properties.street].filter(Boolean);
     return [{
@@ -49,8 +44,7 @@ export function normalizePhotonGeocode(payload, fallbackName) {
       adcode: null,
       level: properties.osm_value || null,
       name,
-      lat,
-      lng,
+      ...point,
       country: properties.country || null,
       postalCode: properties.postcode || null,
     }];

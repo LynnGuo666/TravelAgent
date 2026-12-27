@@ -102,3 +102,15 @@ test('normalizeBicycling 解析 v4 结构', () => {
   assert.equal(result.distanceMeters, 1500);
   assert.equal(result.durationMinutes, 7);
 });
+
+test('高德空分量或越界坐标不会变成 0，保留有效的零度经纬线', () => {
+  const malformed = ['', ',', ' , ', '120,', ',30', '120,30,1', '181,1', '120,-91', '0x10,1'];
+  const locations = [...malformed, '120,0', '0,-30'];
+  const geo = normalizeGeocode({ geocodes: locations.map(location => ({ location })) });
+  assert.deepEqual(geo.places.map(({ lat, lng }) => [lat, lng]), [[0, 120], [-30, 0]]);
+  const places = normalizePlaces(malformed.map(location => ({ name: '待定位', location })));
+  assert.equal(places.length, malformed.length);
+  assert.ok(places.every(row => row.lat === null && row.lng === null));
+  const reverse = normalizeReverse({ regeocode: { addressComponent: { streetNumber: { location: ',' } } } });
+  assert.equal(reverse.components.location, undefined);
+});
