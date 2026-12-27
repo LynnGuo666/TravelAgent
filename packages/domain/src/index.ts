@@ -204,3 +204,13 @@ export type Action =
   | { type: 'select'; blockId: string; optionId: string }
   | { type: 'check'; blockId: string; itemId: string; checked: boolean }
   | { type: 'confirm' }
+
+export {
+  credentialIds,
+  sourceIds,
+  defaultSourcePolicy,
+  SourcePolicySchema,
+  type SourcePolicy,
+  type CredentialId,
+  type AdminOverview,
+} from './admin.js'
