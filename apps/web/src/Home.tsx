@@ -23,9 +23,10 @@ import { Brand, Dialog, Notice, Spinner } from './primitives'
 import { formatTime, readSetting, saveSetting, shortDate } from './utils'
 import { Logout } from './Session'
 import { Appearance } from './Appearance'
+import { modeFromUrl, modeKeys, modes, type Mode } from './searchMode'
 import './home.css'
 
-const suggestions = [
+const travelSuggestions = [
   [
     ['周末去哪儿', '周末想从上海坐高铁去周边玩两天，希望有山有水，不太赶。请帮我比较几个目的地。'],
     ['找一间好住处', '两个人下周末去杭州住两晚，想住在西湖附近，每晚 600 元以内，帮我比较一下酒店。'],
@@ -35,6 +36,19 @@ const suggestions = [
     ['高铁还是飞机', '下周五从上海去北京，下午三点前要到国贸，请比较高铁和飞机的全程时间与总价。'],
     ['带父母出游', '下个月想带爸妈去厦门玩 4 天，多看海，尽量少走路，安排一下景点和住宿。'],
     ['寻味小城', '从广州出发，找一座高铁 2 小时以内的小城，周末去吃当地小吃和逛菜市场。'],
+  ],
+]
+
+const ticketSuggestions = [
+  [
+    ['上午到达', '明天从上海到北京，11 点前到达，优先直达，列出两三班可选的。'],
+    ['下班出发', '周五上海到广州，晚上六点以后出发，帮我比较时间和价格。'],
+    ['当天往返', '下周三北京到上海出差，当天往返，上午十点前到，晚上七点后回。'],
+  ],
+  [
+    ['预算内', '下周一从上海到北京，单程每人 800 元以内，优先选耗时短的。'],
+    ['两人同行', '两个人明天从成都到广州，比较下午出发的班次和两人总价。'],
+    ['周末返程', '周日从厦门回上海，晚上九点前到，帮我看看哪些班次合适。'],
   ],
 ]
 
@@ -123,6 +137,10 @@ function TripList({ onClose }: { onClose: () => void }) {
 }
 
 export function Home({ config }: { config: Config }) {
+  const [mode, setMode] = useState(() => modeFromUrl(location.search))
+  const { prefix, hint } = modes[mode]
+  const tickets = mode !== 'plan'
+  const suggestions = tickets ? ticketSuggestions : travelSuggestions
   const [draft, setDraft] = useState(() => readSetting('draft') || '')
   const [pending, setPending] = useState<'demo' | 'create' | null>(null)
   const [error, setError] = useState('')
@@ -134,6 +152,17 @@ export function Home({ config }: { config: Config }) {
   const previous = useRef<{ body: string; key: string } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const disabled = !config.aiConfigured || !!pending
+
+  function chooseMode(next: Mode) {
+    if (pending || next === mode) return
+    setMode(next)
+    setGroup(0)
+    setError('')
+    const url = new URL(location.href)
+    if (next === 'plan') url.searchParams.delete('mode')
+    else url.searchParams.set('mode', next)
+    history.replaceState(history.state, '', url)
+  }
 
   useEffect(() => {
     function resume(event: PageTransitionEvent) {
@@ -158,7 +187,11 @@ export function Home({ config }: { config: Config }) {
     if (pending || (!demo && !config.aiConfigured)) return
     if (!demo && !draft.trim()) {
       input.current?.focus()
-      setError('先说说你想去哪里，或想怎样度过这趟旅行。')
+      setError(tickets ? '写下出发地、目的地和日期。' : '先说说你想去哪里。')
+      return
+    }
+    if (!demo && draft.trim().length + prefix.length > 8000) {
+      setError('请将内容缩短至 ' + (8000 - prefix.length) + ' 字以内。')
       return
     }
     setError('')
@@ -166,7 +199,7 @@ export function Home({ config }: { config: Config }) {
     try {
       const payload = demo
         ? { message: '浏览示例', demo: true }
-        : { message: draft.trim(), preferences: details }
+        : { message: prefix + draft.trim(), preferences: details }
       const body = JSON.stringify(payload)
       if (previous.current?.body !== body) previous.current = { body, key: newKey() }
       const task = await client.createTask(payload, { idempotencyKey: previous.current.key })
@@ -211,16 +244,34 @@ export function Home({ config }: { config: Config }) {
       </header>
       <section className="greeting">
         <h1>
-          下一站，想去
+          {tickets ? '这次，怎么' : '下一站，想去'}
           <span>
-            哪里
+            {tickets ? '走' : '哪里'}
             <svg aria-hidden="true" viewBox="0 0 118 12" fill="none">
               <path d="M2 10Q56 -1 116 6Q60 4 2 12Z" fill="#de743f" />
             </svg>
           </span>
           ？
         </h1>
-        <p>说说你的想法，生成可调整的行程。</p>
+        <div className="search-modes" role="group" aria-label="出行需求">
+          {modeKeys.map((key) => {
+            const { label, icon: Icon } = modes[key]
+            return (
+              <Button
+                key={key}
+                type="button"
+                radius="full"
+                variant={key === mode ? 'solid' : 'light'}
+                aria-pressed={key === mode}
+                isDisabled={!!pending}
+                onPress={() => chooseMode(key)}
+              >
+                <Icon size={16} aria-hidden />
+                {label}
+              </Button>
+            )
+          })}
+        </div>
         <form
           className="composer"
           onSubmit={(event) => {
@@ -232,7 +283,7 @@ export function Home({ config }: { config: Config }) {
             minRows={3}
             maxRows={7}
             classNames={{ inputWrapper: 'plain-editor' }}
-            aria-label="描述你的旅行需求"
+            aria-label={tickets ? '描述你的查票需求' : '描述你的旅行需求'}
             value={draft}
             ref={input}
             isDisabled={!!pending}
@@ -240,8 +291,8 @@ export function Home({ config }: { config: Config }) {
               setDraft(value)
               setError('')
             }}
-            maxLength={8000}
-            placeholder="从上海出发，去杭州慢慢玩三天…"
+            maxLength={8000 - prefix.length}
+            placeholder={hint}
             onKeyDown={(event) => {
               if (
                 !event.nativeEvent.isComposing &&
@@ -294,12 +345,12 @@ export function Home({ config }: { config: Config }) {
             </div>
             <Button
               color="primary"
-              aria-label="开始规划"
+              aria-label={tickets ? '查票' : '开始规划'}
               type="submit"
               isDisabled={disabled}
               className="button primary plan-submit"
             >
-              <span>开始规划</span>
+              <span>{tickets ? '查票' : '开始规划'}</span>
               {pending === 'create' ? <Spinner /> : <ArrowUp size={20} />}
             </Button>
           </div>
