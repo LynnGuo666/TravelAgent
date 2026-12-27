@@ -353,3 +353,32 @@
   .tj-heading { break-after: avoid; }
   .tj-map .tj-fit, .tj-map .leaflet-control-zoom, .tj-expand, .tj-related, .tj-map-selector button { display: none; }
 }
+
+.tj-map[data-dense="true"] .tj-canvas { min-height: 324px; }
+.tj-map .tj-pin-group {
+  box-shadow: 0 0 0 2px #123e3340, 0 2px 8px #102a2540;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tj-map .tj-pin-group[aria-pressed="false"] {
+  background: #fff;
+  border-color: var(--tj-pine);
+  color: var(--tj-pine);
+}
+.tj-map .tj-nearby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 144px;
+  overflow: auto;
+  padding: 6px 4px;
+}
+.tj-map .tj-nearby button {
+  min-height: 40px;
+  border: 1px solid var(--tj-line);
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 13px;
+  text-align: left;
+}
+.tj-map .tj-nearby button[aria-pressed="true"] { color: white; background: var(--tj-pine); }

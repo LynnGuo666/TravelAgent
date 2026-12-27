@@ -1,8 +1,7 @@
 import type { Point } from "@travel/domain"
-import type { Map as LeafletMap, Marker } from "leaflet"
 import { ChevronLeft, ChevronRight, LocateFixed, MapPin } from "lucide-react"
-import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { connectPoints, pointForMap } from "./geo.js"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { connectPoints, groupPins, pointForMap } from "./geo.js"
 
 export function LocationLink({ point, children }: { point: Point; children: ReactNode }) {
   const coords = pointForMap(point)
@@ -26,10 +25,17 @@ type MapStatus = "waiting" | "ready" | "no-tiles" | "unavailable"
 
 function LeafletRoute({ points, label }: RouteMapProps) {
   const mapNode = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<LeafletMap | null>(null)
-  const markers = useRef<Marker[]>([])
+  const refit = useRef<(() => void) | null>(null)
+  const selected = useRef<number | null>(null)
+  const [nearby, setNearby] = useState<number[]>([])
+  const [grouped, setGrouped] = useState(false)
   const [status, setStatus] = useState<MapStatus>("waiting")
   const [active, setActive] = useState<number | null>(null)
+  const choose = useCallback((index: number | null) => {
+    selected.current = index
+    setActive(index)
+    refit.current?.()
+  }, [])
   const selectorId = useId()
   const route = useMemo(() => {
     const rows = points.flatMap(point => {
@@ -45,8 +51,12 @@ function LeafletRoute({ points, label }: RouteMapProps) {
     let disposed = false
     let resize: ResizeObserver | undefined
     let slowTiles: ReturnType<typeof setTimeout> | undefined
+    selected.current = null
     setActive(null)
+    setGrouped(false)
+    setNearby([])
     setStatus("waiting")
+    let destroy: (() => void) | undefined
 
     const mount = async () => {
       slowTiles = setTimeout(() => {
@@ -56,14 +66,16 @@ function LeafletRoute({ points, label }: RouteMapProps) {
       if (disposed) return
       const map = L.map(node, {
         zoomControl: false, attributionControl: false, scrollWheelZoom: false,
-        minZoom: 1, maxZoom: 19, zoomAnimation: false,
+        minZoom: 1, maxZoom: 19, zoomAnimation: false, zoomSnap: 0.25,
       })
-      mapRef.current = map
+      destroy = () => map.remove()
       L.control.attribution({ prefix: false }).addTo(map)
       L.control.zoom({
         position: "topright", zoomInTitle: "放大地图", zoomOutTitle: "缩小地图",
       }).addTo(map)
-      const fit = () => map.fitBounds(route.path, { padding: [55, 55], maxZoom: 15, animate: false })
+      const fit = () => map.fitBounds(route.path, {
+        paddingTopLeft: [36, 68], paddingBottomRight: [66, 42], maxZoom: 15, animate: false,
+      })
       fit()
       const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
@@ -81,24 +93,67 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           color: "#123e33", weight: 3, opacity: 0.84, dashArray: "5 7", interactive: false,
         }).addTo(map)
       }
-      markers.current = route.rows.map(({ point }, i) => {
-        const ordinal = document.createElement("span")
-        ordinal.textContent = String(i + 1)
-        const marker = L.marker(route.path[i]!, {
-          title: point.name,
-          icon: L.divIcon({ html: ordinal, className: "tj-pin", iconSize: [32, 32] }),
-          riseOnHover: true,
-        }).addTo(map)
-        marker.getElement()?.setAttribute("aria-label", `${i + 1} · ${point.name}`)
-        marker.getElement()?.setAttribute("aria-pressed", "false")
-        marker.on("click", () => setActive(i))
-        return marker
-      })
+      const pins = L.layerGroup().addTo(map)
+      let lastZoom: number | undefined
+      let lastSelection: number | null = null
+      const drawPins = () => {
+        const index = selected.current
+        if (disposed || (lastZoom === map.getZoom() && lastSelection === index)) return
+        lastZoom = map.getZoom()
+        lastSelection = index
+        const groups = groupPins(route.path.map(p => map.latLngToLayerPoint(p)), index)
+        const focused = node.querySelector(".tj-pin:focus")
+        pins.clearLayers()
+        setGrouped(groups.length < route.rows.length)
+        const cluster = groups.find(group => group.anchor === index)
+        setNearby(cluster && cluster.indices.length > 1 ? cluster.indices : [])
+        for (const { anchor, indices } of groups) {
+          const pressed = anchor === index
+          const multiple = indices.length > 1
+          const ordinal = document.createElement("span")
+          ordinal.textContent = multiple && !pressed ? indices.length + "处" : String(anchor + 1)
+          const title = (anchor + 1) + " · " + route.rows[anchor]!.point.name
+          const marker = L.marker(route.path[anchor]!, {
+            title: multiple ? title + " 等 " + indices.length + " 个地点" : title,
+            icon: L.divIcon({
+              html: ordinal, className: multiple ? "tj-pin tj-pin-group" : "tj-pin",
+              iconSize: multiple ? [38, 38] : [32, 32],
+            }),
+            riseOnHover: true,
+          }).addTo(pins)
+          const element = marker.getElement()!
+          const activate = () => choose(pressed ? indices[(indices.indexOf(anchor) + 1) % indices.length]! : anchor)
+          marker.on("click", activate)
+          const action = pressed ? "，切换附近地点" : "，放大查看"
+          element.setAttribute("aria-label", multiple ? marker.options.title + action : title)
+          element.setAttribute("aria-pressed", String(pressed))
+          element.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault()
+              event.stopPropagation()
+              activate()
+            }
+          })
+          if (focused && pressed) element.focus({ preventScroll: true })
+        }
+      }
+      // All points remain selectable even at identical coordinates. Recompute
+      // groups only after zoom or selection, not on each tile request or pan.
+      map.on("zoomend", drawPins)
+      const position = () => {
+        if (!node.clientWidth || !node.clientHeight) return
+        const target = selected.current === null ? undefined : route.path[selected.current]
+        if (target) map.setView(target, Math.max(map.getZoom(), 15), { animate: false })
+        else fit()
+        drawPins()
+      }
+      refit.current = position
+      position()
       if (typeof ResizeObserver !== "undefined") {
         resize = new ResizeObserver(() => {
           if (disposed) return
           map.invalidateSize()
-          if (node.clientWidth && node.clientHeight) fit()
+          position()
         })
         resize.observe(node)
       }
@@ -120,37 +175,21 @@ function LeafletRoute({ points, label }: RouteMapProps) {
       visibility?.disconnect()
       clearTimeout(slowTiles)
       resize?.disconnect()
-      mapRef.current?.remove()
-      mapRef.current = null
-      markers.current = []
+      refit.current = null
+      destroy?.()
     }
-  }, [route])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) return
-    markers.current.forEach((marker, i) => {
-      marker.setZIndexOffset(i === active ? 1000 : 0)
-      marker.getElement()?.setAttribute("aria-pressed", String(i === active))
-    })
-    if (active == null) return
-    const point = route.path[active]
-    if (point) map.panTo(point, { animate: false })
-  }, [active, route, status])
+  }, [route, choose])
 
   if (!route.rows.length) return <p className="tj-note">这些坐标超出了当前底图的显示范围。</p>
   const current = active === null ? null : route.rows[active]?.point
   const count = route.rows.length
-  const fitRoute = () => {
-    setActive(null)
-    mapRef.current?.fitBounds(route.path, { padding: [55, 55], maxZoom: 15, animate: false })
-  }
+  const approximate = current ? !current.coordinateSystem : route.rows.some(row => !row.point.coordinateSystem)
 
   return (
-    <figure className="tj-map">
+    <figure className="tj-map" data-dense={count > 5}>
       <div className="tj-map-surface">
         <div ref={mapNode} className="tj-canvas" role="region" aria-label={label} />
-        <button type="button" className="tj-fit" onClick={fitRoute}>
+        <button type="button" className="tj-fit" onClick={() => choose(null)}>
           <LocateFixed size={15} aria-hidden />全览
         </button>
         {status === "waiting" && <span role="status" className="tj-map-pending">正在载入底图…</span>}
@@ -166,25 +205,35 @@ function LeafletRoute({ points, label }: RouteMapProps) {
           <label htmlFor={selectorId} className="tj-sr">查看行程地点</label>
           <select
             id={selectorId} value={active ?? ""}
-            onChange={e => e.currentTarget.value === "" ? fitRoute() : setActive(Number(e.currentTarget.value))}
+            onChange={e => choose(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
           >
             <option value="">全部 {count} 个地点</option>
             {route.rows.map(({ point }, i) => <option key={i} value={i}>{i + 1} · {point.name}</option>)}
           </select>
           <button type="button" aria-label="上一站" disabled={active === 0}
-            onClick={() => setActive(active == null ? count - 1 : active - 1)}>
+            onClick={() => choose(active == null ? count - 1 : active - 1)}>
             <ChevronLeft size={17} aria-hidden />
           </button>
           <button type="button" aria-label="下一站" disabled={active === count - 1}
-            onClick={() => setActive(active == null ? 0 : active + 1)}>
+            onClick={() => choose(active == null ? 0 : active + 1)}>
             <ChevronRight size={17} aria-hidden />
           </button>
         </div>
+        {nearby.length > 1 && (
+          <div className="tj-nearby" role="group" aria-label="重叠的地点">
+            {nearby.map(i => (
+              <button type="button" key={i} aria-pressed={active === i} onClick={() => choose(i)}>
+                {i + 1} · {route.rows[i]?.point.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="tj-map-note" aria-live="polite">
           {current
             ? <>{current.note && <span>{current.note} </span>}<LocationLink point={current}>在地图中打开</LocationLink></>
             : count > 1 && "虚线表示访问顺序，实际路线请以导航为准。"}
-          {!current && route.rows.some(row => !row.point.coordinateSystem) && "部分点位缺少坐标系标注，按 WGS-84 显示。"}
+          {!current && grouped && "点按合并标记可放大查看。"}
+          {approximate && <span>{current ? "该地点" : "部分点位"}缺少坐标系标注，按 WGS-84 显示，位置可能有偏差。</span>}
           {count !== points.length && `另有 ${points.length - count} 个坐标超出显示范围。`}
         </div>
       </figcaption>
