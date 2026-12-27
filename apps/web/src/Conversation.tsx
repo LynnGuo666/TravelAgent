@@ -16,6 +16,7 @@ import { readSetting, saveSetting } from './utils'
 
 type ConversationProps = {
   trip: Trip
+  tickets: boolean
   page: Page | null
   busy: boolean
   pending: boolean
@@ -83,6 +84,7 @@ function Contents({ page, onJump }: { page: Page; onJump: (id: string) => void }
 
 export function Conversation({
   trip,
+  tickets,
   page,
   busy,
   pending,
@@ -206,8 +208,10 @@ export function Conversation({
               {task?.progress || '正在规划'}
             </div>
           )}
-          {task?.status === 'failed' && <Notice>{task.error || '这次规划没有完成。'}</Notice>}
-          {task?.status === 'cancelled' && <p className="progress-note">已停止本次规划。</p>}
+          {task?.status === 'failed' && <Notice>{task.error || '这次请求没有完成。'}</Notice>}
+          {task?.status === 'cancelled' && (
+            <p className="progress-note">{tickets ? '查询已停止。' : '已停止本次规划。'}</p>
+          )}
           {retry && !draft && aiConfigured && (
             <Button
               variant="bordered"
@@ -218,7 +222,7 @@ export function Conversation({
               onPress={() => void submit(retry)}
             >
               <RotateCcw size={15} />
-              重新规划
+              {tickets ? '重新查询' : '重新规划'}
             </Button>
           )}
           {page && !busy && (
@@ -230,7 +234,7 @@ export function Conversation({
               onPress={onPlan}
             >
               <BookOpen size={16} />
-              查看行程
+              {tickets ? '查看班次' : '查看行程'}
             </Button>
           )}
         </div>
@@ -258,7 +262,13 @@ export function Conversation({
               maxRows={6}
               classNames={{ inputWrapper: 'plain-editor' }}
               aria-label="给旅笺发消息"
-              placeholder={task?.status === 'needs_input' ? '补充你的想法…' : '想怎么调整？'}
+              placeholder={
+                task?.status === 'needs_input'
+                  ? '补充你的想法…'
+                  : tickets
+                    ? '换个时间，或指定席别、舱位…'
+                    : '想怎么调整？'
+              }
               value={draft}
               maxLength={8000}
               isDisabled={pending}

@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
@@ -24,6 +24,7 @@ import { Appearance } from './Appearance'
 import { Brand, Dialog, Notice, Spinner, Unavailable } from './primitives'
 import { TripHeading, Waiting } from './TripHeading'
 import { TripNavigation } from './TripNavigation'
+import { ticketView } from './ticketView'
 import { useTrip } from './useTrip'
 import { HistoryDialog, ShareDialog } from './WorkspaceDialogs'
 import { RevisionDialog } from './RevisionDialog'
@@ -59,7 +60,11 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
   const previousTask = useRef(trip.task)
   const lastSubmission = useRef<{ body: string; key: string } | null>(null)
   const lock = useRef(false)
-  const page = preview?.page || trip.page
+  const source = preview?.page ?? trip.page
+  const request = trip.messages.find((message) => message.role === 'user')?.content
+  const { mode, page } = useMemo(() => ticketView(source, request), [source, request])
+  const tickets = mode !== 'plan'
+  const createLabel = tickets ? '再次查票' : '新建行程'
   const outlineOnly = trip.demo || Boolean(preview)
   const disabled = pending || busy
   const task = trip.task
@@ -80,12 +85,12 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
     if (task.status === 'completed' && page) {
       setTab('plan')
       documentArea.current?.scrollTo({ top: 0 })
-      setToast('行程已更新')
+      setToast(tickets ? '班次已更新' : '行程已更新')
     } else if (task.status === 'needs_input' || task.status === 'failed') {
       setTab('chat')
       setCollapsed(false)
     }
-  }, [task, preview, page])
+  }, [task, preview, page, tickets])
 
   async function write(operation: () => Promise<void>) {
     if (lock.current) return false
@@ -152,7 +157,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         setToast('已恢复为新版本')
       } else if (action === 'confirm') {
         publish(await api.applyAction(id, { revision, action: { type: 'confirm' } }))
-        setToast('已确认行程')
+        setToast(tickets ? '已确认选择' : '已确认行程')
       }
     })
   }
@@ -199,9 +204,9 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         </div>
         <nav aria-label="行程工具">
           <Appearance />
-          <a className="button" href="/" aria-label="新建行程">
+          <a className="button" href={tickets ? '/?mode=' + mode : '/'} aria-label={createLabel}>
             <Plus size={18} />
-            <span>新建行程</span>
+            <span>{createLabel}</span>
           </a>
           <Button
             variant="light"
@@ -256,7 +261,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
           onPress={() => setTab('plan')}
         >
           <BookOpen size={16} />
-          行程
+          {tickets ? '班次' : '行程'}
         </Button>
       </nav>
       {(error || failure) && (
@@ -284,6 +289,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         <Conversation
           trip={trip}
           page={page}
+          tickets={tickets}
           busy={busy}
           pending={pending}
           aiConfigured={config.aiConfigured}
@@ -313,7 +319,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
               </Button>
             </div>
           )}
-          <section className="document" aria-label="旅行方案" ref={documentArea}>
+          <section className="document" aria-label={tickets ? '查票结果' : '旅行方案'} ref={documentArea}>
             {page ? (
               <article>
                 <TripHeading
@@ -323,11 +329,11 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                   comparing={!!preview}
                   onCompare={revision > 1 ? () => setPanel('changes') : undefined}
                 />
-                <TripNavigation page={page} area={documentArea} onJump={jumpTo} />
+                {!tickets && <TripNavigation page={page} area={documentArea} onJump={jumpTo} />}
                 <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
               </article>
             ) : (
-              <Waiting task={task} />
+              <Waiting task={task} tickets={tickets} />
             )}
           </section>
 
@@ -347,7 +353,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                     isDisabled={pending}
                     onPress={cancel}
                   >
-                    停止规划
+                    {tickets ? '停止查询' : '停止规划'}
                   </Button>
                 </>
               ) : preview ? (
@@ -401,7 +407,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                     {trip.confirmed ? (
                       <span className="confirmed">
                         <CircleCheck size={17} />
-                        已确认行程
+                        {tickets ? '已确认选择' : '已确认行程'}
                       </span>
                     ) : (
                       <Button
@@ -411,7 +417,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                         onPress={() => setApproval({ action: 'confirm', revision })}
                         className="button primary"
                       >
-                        确认行程
+                        {tickets ? '确认班次' : '确认行程'}
                       </Button>
                     )}
                   </div>
@@ -442,7 +448,9 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
       {panel === 'share' && <ShareDialog url={trip.url} onClose={() => setPanel(null)} />}
       {approval && (
         <Dialog
-          title={approval.action === 'restore' ? '恢复此版本？' : '确认这份行程？'}
+          title={
+            approval.action === 'restore' ? '恢复此版本？' : tickets ? '确认所选班次？' : '确认这份行程？'
+          }
           onClose={() => setApproval(null)}
         >
           <p>
