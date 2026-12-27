@@ -191,7 +191,7 @@ export function resolveTransportDates(input) {
   return { startDate, oneWay, arriveBy, returnDate, spanDays };
 }
 
-export async function searchTransport(input, credentials = {}, providers = createRequestProviders(credentials), policy) {
+export async function searchAllTransport(input, credentials = {}, providers = createRequestProviders(credentials), policy) {
   const originCity = city(input.originCity, '出发城市');
   const destination = city(input.destination, '目的地');
   const { startDate, oneWay, arriveBy, returnDate, spanDays } = resolveTransportDates(input);
@@ -408,7 +408,13 @@ export async function searchTransport(input, credentials = {}, providers = creat
     }
     if (arriveBy && kinds.includes('train') && !output.outboundTrains.length) warnings.add('本次未查到符合条件的火车，不能推断为无票');
   }
-  // summary 反映筛选、去重后的所有匹配项，详情受条数和字节上限约束。
+  output.warnings = [...warnings];
+  return output;
+}
+
+// 仅限制外部 MCP 响应，包内 Agent 保留全部匹配项并独立控制模型上下文。
+export async function searchTransport(input, credentials, providers, policy) {
+  const output = await searchAllTransport(input, credentials, providers, policy);
   for (const key of ['outboundTrains', 'returnTrains']) {
     const rows = output[key];
     const sample = sampleTrains(rows);
@@ -416,9 +422,8 @@ export async function searchTransport(input, credentials = {}, providers = creat
     output[key] = sample;
     output.summary[key].returnedCount = sample.length;
     const direction = key === 'outboundTrains' ? '去程' : '返程';
-    warnings.add(`${direction}火车匹配 ${rows.length} 条，按排序与时段展示 ${sample.length} 条。可缩小出发时段查询其余班次。`);
+    output.warnings.push(`${direction}火车匹配 ${rows.length} 条，按排序与时段展示 ${sample.length} 条。可缩小出发时段查询其余班次。`);
   }
-  output.warnings = [...warnings];
   return output;
 }
 

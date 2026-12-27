@@ -1,8 +1,8 @@
-import { tools, callLocalTool, createLocalCaller, describeTool } from './server/tools.mjs';
+import { tools, createLocalCaller, describeTool } from './server/tools.mjs';
 import { resolvePolicy } from './server/source-policy.mjs';
 import { withSignal } from './server/providers/http-client.mjs';
 import { parseMcpResponse } from './server/mcp-response.mjs';
-import { resolveTransportDates } from './server/mcp-data/transport.mjs';
+import { resolveTransportDates, searchAllTransport } from './server/mcp-data/transport.mjs';
 import { flightFilters } from './server/mcp-data/flights.mjs';
 
 export { mapkitAvailable } from './server/providers/mapkit.mjs';
@@ -37,7 +37,7 @@ export function createProviders({ baseUrl = process.env.TRAVEL_MCP_BASE, credent
   const activePolicy = resolvePolicy(policy);
   const endpoint = baseUrl ? new URL(baseUrl) : null;
   if (endpoint && activePolicy) throw new Error('远程旅行数据网关不支持自定义来源策略，请改用本地工具集');
-  const executeLocal = activePolicy ? createLocalCaller(activePolicy) : callLocalTool;
+  const executeLocal = createLocalCaller(activePolicy, searchAllTransport);
   if (endpoint && !endpoint.pathname.endsWith('/mcp')) endpoint.pathname = endpoint.pathname.replace(/\/$/, '') + '/mcp';
   return tools.map(definition => ({
     ...describeTool(definition, activePolicy),

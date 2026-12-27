@@ -102,7 +102,8 @@ await directions.execute({
 ### 12306 MCP 0.3.11 的铁路查询
 
 - 社区客户端每个方向只需一次直达查询。上游设置 `limitedNum: 0`，在本地按出发日期、精确到分钟的时段和车次规则筛选后再排序。早期版本只读取前 30 班，会遗漏热门线路的晚班车。中转仍使用独立上限，默认 10 条，需要在本地判断新车次字头时最多 30 条，可用 `includeTransfers: false` 关闭。
-- `summary.outboundTrains.count` 和 `summary.returnTrains.count` 为筛选和去重后的匹配数，最低完整价和最短耗时均从全部匹配结果计算。每方向明细最多 60 条、192 KiB。超限时优先保留排序靠前的班次、完整报价的最早与最晚班次、各币种最低完整价及最短耗时，再分小时补足。此时 `summary` 对应方向的 `returnedCount` 表示实际展示条数，`warnings` 会标明截取情况。
+- `summary.outboundTrains.count` 和 `summary.returnTrains.count` 为筛选和去重后的匹配数，最低完整价和最短耗时均从全部匹配结果计算。包内调用 `createProviders()` 时，Agent 收到全部匹配班次，给模型的摘要单独控制长度。
+- 通过独立 MCP 网关查询时，每方向明细最多 60 条、192 KiB。超限时优先保留排序靠前的班次、完整报价的最早与最晚班次、各币种最低完整价及最短耗时，再分小时补足。此时 `summary` 对应方向的 `returnedCount` 表示实际返回条数，`warnings` 会标明截取情况。
 - 查询晚班可单独指定 `oneWay: true, earliestStartTime: 18.5, latestStartTime: 23`，即 18:30 至 23:00 前出发。往返同查时两个方向使用相同时段，若希望早去晚回请分两次查询。
 - 12306 的 HTTP 响应和单次车次文本上限均为 4 MiB。直达失败时保留可用的中转，并在未指定 `sources` 时仅对受影响的方向回退至已配置的 OTA。中转失败时保留直达。部分失败可查看 `providerStatus.rail12306.partialError` 与 `warnings`，不能当作无票。
 

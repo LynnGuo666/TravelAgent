@@ -34,7 +34,7 @@ const attractionPriorities = {
 };
 export const tools = [
   ...tripTools,
-  { name: 'travel_search_transport', description: '查询去返程真实航班与火车报价。默认按服务端来源顺序查询，支持车次/时段筛选与自定义排序；报价统一带 durationMinutes / priceComplete / priceBasis；summary 汇总筛选后的最低完整价、最短耗时和条数。火车明细每方向最多 60 条，覆盖不同时段；需要晚班时可单程指定 earliestStartTime。',
+  { name: 'travel_search_transport', description: '查询去返程真实航班与火车报价。默认按服务端来源顺序查询，支持车次/时段筛选与自定义排序。报价统一带 durationMinutes / priceComplete / priceBasis。summary 汇总筛选后的最低完整价、最短耗时和条数。包内保留全部匹配班次，外部 MCP 火车明细每方向最多 60 条。需要晚班时可单程指定 earliestStartTime。',
     inputSchema: { type: 'object', properties: {
       originCity: string, destination: string, startDate: string,
       oneWay: { type: 'boolean', description: '单程传 true，不查返程。省略 days、returnDate 时自动单程。' },
@@ -115,12 +115,12 @@ export function describeTool(definition, policy) {
   return tool;
 }
 
-export function createLocalCaller(policy) {
+export function createLocalCaller(policy, transport = searchTransport) {
   const handlers = {
     travel_trip_discover: () => queryTrip(),
     travel_trip_search: args => queryTrip(args),
     ...createMapHandlers(undefined, policy),
-    travel_search_transport: (args, credentials) => searchTransport(args, credentials, undefined, policy),
+    travel_search_transport: (args, credentials) => transport(args, credentials, undefined, policy),
     travel_search_stays: searchStays,
     travel_search_attractions: (args, credentials) => searchAttractions(args, credentials, undefined, policy),
     travel_search_places: searchPlaces,

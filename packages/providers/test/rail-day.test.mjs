@@ -28,7 +28,7 @@ async function listen(server) {
   return 'http://127.0.0.1:' + server.address().port;
 }
 
-test('网关查往返时直达各取一次，覆盖全天、最短、最低完整价与最晚可售班次', async () => {
+test('同一批往返直达每方向查询一次，包内保留 340 班，网关 60 班覆盖全天与关键报价', async () => {
   const calls = [];
   const source = http.createServer(async (req, res) => {
     let body = '';
@@ -44,7 +44,8 @@ test('网关查往返时直达各取一次，覆盖全天、最短、最低完�
   try {
     process.env.TRAVEL_12306_MCP_URL = await listen(source) + '/mcp';
     const api = createProviders({ baseUrl: await listen(gateway) }).find(t => t.name === 'travel_search_transport');
-    const result = await api.execute({ ...query, returnDate: '2027-01-07' });
+    const roundTrip = { ...query, returnDate: '2027-01-07' };
+    const result = await api.execute(roundTrip);
     assert.equal(result.ok, true);
     assert.equal(calls.length, 2);
     assert.ok(calls.every(c => c.name === 'get-tickets' && c.arguments.limitedNum === 0));
@@ -64,6 +65,27 @@ test('网关查往返时直达各取一次，覆盖全天、最短、最低完�
       assert.equal(new Set(rows.map(r => r.departureAt.slice(11, 13))).size, 17);
     }
     assert.equal(result.warnings.filter(s => s.includes('340 条')).length, 2);
+
+    const custom = { disabled: ['flyai'], priorities: {
+      trains: ['rail12306', 'flyai', 'tuniu'], flights: ['flyai', 'tuniu', 'duffel'],
+      attractions: ['flyai', 'tuniu'], map: ['amap', 'mapkit', 'osm'],
+    } };
+    for (const policy of [undefined, custom]) {
+      calls.length = 0;
+      const local = createProviders({ baseUrl: null, policy }).find(t => t.name === api.name);
+      const full = await local.execute(roundTrip);
+      assert.equal(calls.length, 2);
+      assert.equal(full.summary.totalOffers, 680);
+      for (const field of ['outboundTrains', 'returnTrains']) {
+        assert.equal(full[field].length, 340);
+        assert.equal(full.summary[field].count, full[field].length);
+        assert.equal(full.summary[field].returnedCount, undefined);
+        assert.equal(full.summary[field].lowestCompletePrice, result.summary[field].lowestCompletePrice);
+        assert.equal(full.summary[field].shortestMinutes, result.summary[field].shortestMinutes);
+        assert.deepEqual(full[field].map(r => r.departureAt.slice(11, 16)), departures.map(time));
+      }
+      assert.ok(!full.warnings.some(s => s.includes('340 条')));
+    }
   } finally {
     if (previous === undefined) delete process.env.TRAVEL_12306_MCP_URL;
     else process.env.TRAVEL_12306_MCP_URL = previous;
