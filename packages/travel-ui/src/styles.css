@@ -311,13 +311,14 @@
   }
   .tj-option-body:has(.tj-journey) .tj-offer-head { display: contents; }
   .tj-option-body:has(.tj-journey) .tj-offer-name { grid-column: 1; grid-row: 1; }
+  .tj-option-body:has(.tj-journey) .tj-subtitle { grid-column: 1; grid-row: 2; margin-top: 2px; }
   .tj-option-body:has(.tj-journey) :is(.tj-price, .tj-no-price) {
     grid-column: 3;
-    grid-row: 1;
+    grid-row: 1 / 3;
     max-width: 165px;
     text-align: right;
   }
-  .tj-journey { grid-column: 2; grid-row: 1; margin: 0 0 3px; }
+  .tj-journey { grid-column: 2; grid-row: 1 / 3; margin: 0 0 3px; }
   .tj-option-body > :is(.tj-subtitle, .tj-note, .tj-evidence, .tj-price-note) { grid-column: 1 / -1; }
 }
 @container blocks (max-width: 480px) {

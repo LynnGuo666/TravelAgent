@@ -8,9 +8,14 @@ import { ChoiceConflicts, type Conflict } from "./timeline.js"
 
 type ChoiceBlock = Extract<Block, { type: "choices" }>
 
-function Times({ option }: { option: Option }) {
+function journey(option: Option) {
   const from = departure(option.departureAt)
   const to = departure(option.arrivalAt)
+  return { from, to, day: from?.date === to?.date ? from?.date : undefined }
+}
+
+function Times({ option, route }: { option: Option; route: ReturnType<typeof journey> }) {
+  const { from, to, day } = route
   const showOrigin = from || option.origin
   const showDestination = to || option.destination
   if (!showOrigin && !showDestination) return null
@@ -18,7 +23,7 @@ function Times({ option }: { option: Option }) {
     <span className="tj-journey">
       {showOrigin && (
         <span>
-          {from?.date && <small>{from.date}</small>}
+          {!day && from?.date && <small>{from.date}</small>}
           {from && <b>{from.time}</b>}
           {option.origin && <span>{option.origin}</span>}
         </span>
@@ -26,7 +31,7 @@ function Times({ option }: { option: Option }) {
       {showOrigin && showDestination && <ArrowRight size={18} aria-label="到" />}
       {showDestination && (
         <span>
-          {to?.date && <small>{to.date}</small>}
+          {!day && to?.date && <small>{to.date}</small>}
           {to && <b>{to.time}</b>}
           {option.destination && <span>{option.destination}</span>}
         </span>
@@ -45,8 +50,9 @@ function Amount({ quote }: { quote?: Quote }) {
   )
 }
 
-function QuoteSource({ quote }: { quote: Quote }) {
+function QuoteSource({ quote, departureDate }: { quote: Quote; departureDate?: string }) {
   const observedAt = observedTime(quote.observedAt)
+  const dateInSchedule = quote.status === "quoted" && quote.date === departureDate
   return (
     <span className="tj-evidence">
       <span className={quote.status === "quoted" ? "tj-quoted" : "tj-verify"}>
@@ -56,7 +62,7 @@ function QuoteSource({ quote }: { quote: Quote }) {
       {quote.visitDate && (
         <span>计划游玩 <time dateTime={quote.visitDate}>{quote.visitDate}</time></span>
       )}
-      {quote.date && (quote.date !== quote.visitDate || quote.status === "starting") && (
+      {quote.date && !dateInSchedule && (quote.date !== quote.visitDate || quote.status === "starting") && (
         <span>{quote.status === "starting" ? "起价对应 " : "价格日期 "}<time dateTime={quote.date}>{quote.date}</time></span>
       )}
       {observedAt && <span>查询于 {observedAt}</span>}
@@ -71,6 +77,7 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
   const noticeId = useId()
   const href = safeUrl(option.url)
   const { quote } = option
+  const route = journey(option)
   const hasPrice = block.kind !== "plan" && block.kind !== "other" || !!quote
   return (
     <div className="tj-option" data-selected={selected}>
@@ -85,13 +92,14 @@ function ChoiceRow({ block, option, name, onAction, disabled, conflicts }: Actio
               <strong>{option.title}</strong>
               {option.recommended && <span className="tj-rec">推荐</span>}
               {option.tags?.map((tag, i) => <small key={i}>{tag}</small>)}
+              {route.day && <small>{route.day}</small>}
             </span>
             {hasPrice && <Amount quote={quote} />}
           </span>
-          <Times option={option} />
+          <Times option={option} route={route} />
           {option.subtitle && <span className="tj-subtitle">{option.subtitle}</span>}
           {option.description && <span className="tj-note">{option.description}</span>}
-          {quote && <QuoteSource quote={quote} />}
+          {quote && <QuoteSource quote={quote} departureDate={route.from?.date} />}
           {quote?.note && <span className="tj-price-note">{quote.note}</span>}
         </span>
       </label>

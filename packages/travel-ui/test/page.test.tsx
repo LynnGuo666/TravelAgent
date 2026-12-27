@@ -16,6 +16,28 @@ function render(blocks: Block[], editable = false) {
 }
 
 describe("页面消费统一行程数据", () => {
+  it("同日班次共用出发日，报价同日不再重复，保留席别、时刻和查价来源", () => {
+    const html = render([{
+      type: "choices", kind: "transport", id: "out", title: "去程", options: [{
+        id: "train", title: "T1341", subtitle: "二等座 · 有", origin: "上海虹桥", destination: "杭州东",
+        departureAt: "2027-01-05T07:08:00", arrivalAt: "2027-01-05T08:01:00",
+        quote: { ...quote, source: "12306", amount: 65, basis: "person" },
+      }],
+    }])
+    expect(html.match(/>2027-01-05</g)).toHaveLength(1)
+    for (const label of ["二等座 · 有", "07:08", "08:01", "¥65", "每人", "12306", "14:02 北京时间"])
+      expect(html).toContain(label)
+  })
+  it("跨日班次分别显示当地日期，保留与出发日不同的待核票价日期", () => {
+    const html = render([{
+      type: "choices", kind: "transport", id: "night", title: "夜班车", options: [{
+        id: "overnight", title: "K1", departureAt: "2027-01-06T23:50:00", arrivalAt: "2027-01-07T06:30:00",
+        quote: { ...quote, basis: "person", status: "unverified", note: "须核对出发日" },
+      }],
+    }])
+    expect(html).toMatch(/2027-01-06.*23:50.*2027-01-07.*06:30/)
+    expect(html).toMatch(/待核实.*价格日期.*2027-01-05.*须核对出发日/)
+  })
   it("区分每晚报价与整段住宿价格，显示来源和查询日", () => {
     const html = render([{
       type: "choices", id: "stay", title: "住处", kind: "stay", selectedId: "selected",
