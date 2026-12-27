@@ -5,32 +5,50 @@ import { recordUsage } from './usage.mjs';
 import { parseMcpResponse } from '../mcp-response.mjs';
 import { assertQuota } from '../quota.mjs';
 
-// RollingGo's lowestPrice is a nightly average. A multilingual, free-form
-// message is not necessarily a total: accept only an explicit matching total,
-// never synthesize a multi-night price by multiplying the displayed average.
+// searchHotels.lowestPrice is an indicative nightly rate. Only accept the
+// complete, unambiguous total format, including an optional matching rate.
+const money = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?`;
+const numericPrice = new RegExp(`^${money}$`);
+const totalNote = new RegExp(
+  String.raw`^(?:查价成功[。:：，,!！\s]*)?([1-9]\d*)\s*晚\s*总价\s*[：:]\s*(${money})\s*([A-Z]{3})` +
+  String.raw`(?:\s*[（(]\s*约?\s*(${money})\s*([A-Z]{3})\s*\/\s*晚\s*[）)])?\s*[。.]?$`
+);
+
+function rate(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const text = String(value).trim();
+  if (!numericPrice.test(text)) return null;
+  const result = amount(text);
+  return result !== null && Number.isSafeInteger(Math.round(result * 100)) ? result : null;
+}
+
+function verifiedTotal(message, nightlyPrice, currency, nights) {
+  if (nightlyPrice === null || !Number.isInteger(nights) || nights < 1) return null;
+  if (message != null && (typeof message !== 'string' || message.length > 450)) return null;
+  const text = message?.trim() || '';
+  if (nights === 1 && (!text || /^查价成功[。.!！]?$/.test(text))) return nightlyPrice;
+  const match = totalNote.exec(text);
+  if (!match || Number(match[1]) !== nights || match[3] !== currency) return null;
+  if (match[4] && (rate(match[4]) !== nightlyPrice || match[5] !== currency)) return null;
+  const total = rate(match[2]);
+  const reference = Math.round(nightlyPrice * 100) * nights;
+  if (total === null || !Number.isSafeInteger(reference)) return null;
+  // Allow rounding to the nearest cent. Never synthesize a total from the reference.
+  return Math.abs(Math.round(total * 100) - reference) <= nights / 2 ? total : null;
+}
+
 function normalizePrice(input, stayNights) {
   const currency = typeof input.currency === 'string' && /^[A-Z]{3}$/.test(input.currency) ? input.currency : null;
-  const raw = amount(input.lowestPrice);
-  const nightlyPrice = input.hasPrice === true && currency ? raw : null;
+  const nightlyPrice = input.hasPrice === true && currency ? rate(input.lowestPrice) : null;
   const priceNote = typeof input.message === 'string' ? input.message.slice(0, 450) : null;
-  const match = /(\d+)\s*晚总价\s*[：:]\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*([A-Z]{3})\b/.exec(priceNote || '');
-  let totalPrice = null;
-  if (nightlyPrice !== null) {
-    if (match && Number(match[1]) === stayNights && match[4] === currency) {
-      const total = amount(match[2] + (match[3] || ''));
-      // Average rounding can account for at most half a fen per night.
-      if (total !== null && Math.abs(Math.round(total * 100) - Math.round(nightlyPrice * 100) * stayNights) <= stayNights / 2) {
-        totalPrice = total;
-      }
-    } else if (stayNights === 1 && !/总价/.test(priceNote || '')) totalPrice = nightlyPrice;
-  }
+  const totalPrice = verifiedTotal(input.message, nightlyPrice, currency, stayNights);
   const priceComplete = totalPrice !== null;
   return {
     stayNights, nightlyPrice, displayPrice: nightlyPrice, totalPrice, priceComplete,
     hasPrice: nightlyPrice !== null, currency: nightlyPrice === null ? null : currency,
     priceNote,
     priceBasis: priceComplete ? `${stayNights} 晚总价，预订前验价`
-      : (nightlyPrice !== null ? '仅有每晚均价，总价未核实' : '未取得有效价格和币种'),
+      : (nightlyPrice !== null ? '仅有每晚参考价，总价未核实' : '未取得有效价格和币种'),
   };
 }
 
