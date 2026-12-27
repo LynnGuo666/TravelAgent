@@ -27,27 +27,35 @@ export function unwrapTuniu(payload) {
   return value;
 }
 
+function tuniuTime(value, date) {
+  if (typeof value !== 'string') return null;
+  return isoLocal(/^\d{2}:/.test(value) ? `${date} ${value}` : value);
+}
+
 export function normalizeTuniuFlights(payload, date) {
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   return rows.flatMap((item, index) => {
-    const departureAt = isoLocal(item.departureTime?.includes('-') ? item.departureTime : `${date} ${item.departureTime || ''}`);
-    const arrivalAt = isoLocal(item.arrivalTime?.includes('-') ? item.arrivalTime : `${date} ${item.arrivalTime || ''}`);
+    const departureAt = tuniuTime(item?.departureTime, date);
+    const arrivalAt = tuniuTime(item?.arrivalTime, date);
+    if (!departureAt || !arrivalAt || arrivalAt <= departureAt || departureAt.slice(0, 10) !== date) return [];
     const base = price(item.basePrice);
     const tax = price(item.totalTax);
-    if (!departureAt || !arrivalAt || arrivalAt <= departureAt || base === null || tax === null) return [];
+    const priceComplete = base !== null && tax !== null;
+    const totalPrice = priceComplete ? (Math.round(base * 100) + Math.round(tax * 100)) / 100 : null;
     const flightNumber = String(item.flightNumber || '').trim();
     if (!flightNumber) return [];
     return [{ id: `tuniu-flight-${date}-${flightNumber}-${index}`, provider: '途牛 MCP', airline: item.airlineCompany || '',
       airlineCode: /^[A-Z0-9]{2}(?=\d)/i.exec(flightNumber)?.[0] || null, flightNumber,
       departureAt, arrivalAt, origin: item.departureAirport || '', destination: item.arrivalAirport || '',
-      stops: /直飞|直达/.test(item.type || '') ? 0 : 1, totalPrice: base + tax, currency: 'CNY', priceBasis: '基价及税费', priceComplete: true,
+      stops: /直飞|直达/.test(item.type || '') ? 0 : 1, totalPrice, currency: priceComplete ? 'CNY' : null, priceComplete,
+      priceBasis: priceComplete ? '基价及税费' : '基价或税费不完整，含税票价待核实',
       basePrice: base, taxAmount: tax, fareBrand: null, changePolicy: null, refundPolicy: null, mealIncluded: null,
       baggage: { carryOnPieces: null, checkedPieces: null, weightKg: null },
       flightSegments: [{ marketingCarrier: item.airlineCompany || null, marketingCarrierCode: /^[A-Z0-9]{2}(?=\d)/i.exec(flightNumber)?.[0] || null,
         flightNumber, operatingCarrier: null, operatingCarrierCode: null, operatingFlightNumber: null,
-        aircraftModel: null, aircraftCode: null, mealIncluded: null, cabinClass: null,
-        departureAirport: item.departureAirport || null, departureCode: null, departureTerminal: null,
-        arrivalAirport: item.arrivalAirport || null, arrivalCode: null, arrivalTerminal: null,
+        aircraftModel: null, aircraftCode: null, mealIncluded: null, cabinClass: item.cabinClass || null,
+        departureAirport: item.departureAirport || null, departureCode: null, departureTerminal: item.departureTerminal || null,
+        arrivalAirport: item.arrivalAirport || null, arrivalCode: null, arrivalTerminal: item.arrivalTerminal || null,
         departureAt, arrivalAt, durationMinutes: null, baggage: { carryOnPieces: null, checkedPieces: null, weightKg: null }, amenities: null }] }];
   });
 }
@@ -55,9 +63,10 @@ export function normalizeTuniuFlights(payload, date) {
 export function normalizeTuniuTrains(payload, date) {
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   return rows.flatMap((item, index) => {
-    const trainNumber = String(item.trainNum || item.trainNo || item.trainNumber || '').trim();
-    const departureAt = isoLocal(item.departureTime?.includes('-') ? item.departureTime : `${date} ${item.departureTime || ''}`);
-    const arrivalAt = isoLocal(item.arrivalTime?.includes('-') ? item.arrivalTime : `${date} ${item.arrivalTime || ''}`);
+    const trainNumber = String(item?.trainNum || item?.trainNo || item?.trainNumber || '').trim();
+    if (!trainNumber) return [];
+    const departureAt = tuniuTime(item?.departureTime, date);
+    const arrivalAt = tuniuTime(item?.arrivalTime, date);
     const seats = [
       ['edzPrice', 'edzNum', '二等座'], ['ydzPrice', 'ydzNum', '一等座'], ['swzPrice', 'swzNum', '商务座'],
       ['yzPrice', 'yzNum', '硬座'], ['ywPrice', 'ywNum', '硬卧'], ['rwPrice', 'rwNum', '软卧'],
@@ -66,7 +75,7 @@ export function normalizeTuniuTrains(payload, date) {
       const available = item.seatAvailable?.[count];
       return totalPrice !== null && Number.isFinite(available) && available > 0 ? [{ totalPrice, available, label }] : [];
     }).sort((a, b) => a.totalPrice - b.totalPrice);
-    if (!trainNumber || !departureAt || !arrivalAt || arrivalAt <= departureAt || !seats.length) return [];
+    if (!departureAt || !arrivalAt || arrivalAt <= departureAt || !seats.length) return [];
     const seat = seats[0];
     return [{ id: `tuniu-train-${date}-${trainNumber}-${index}`, provider: '途牛 MCP', trainNumber,
       departureAt, arrivalAt, origin: item.departStationName || '', destination: item.destStationName || '',
