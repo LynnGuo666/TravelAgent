@@ -1,15 +1,17 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { AgentError, ModelError, createAgent } from '@travel/agent'
 import type { AgentInput, AgentResult, Tool } from '@travel/domain'
-import { createProviders } from '@travel/providers'
+import { credentialVault, type Settings } from '@travel/config'
+import { loadSources } from './sources.js'
 import type { Job, Store } from '@travel/store'
 import { createWebhook } from '@travel/webhook'
 import { example } from './example.js'
 
-export { createWebhook }
+export { createWebhook, loadSources }
 export type Runner = (input: AgentInput) => Promise<AgentResult>
 type Options = {
   webhook?: ReturnType<typeof createWebhook>
+  vault?: Settings['vault']
   run?: Runner
   tools?: Tool[]
   concurrency?: number
@@ -32,7 +34,7 @@ export function createWorker(store: Store, options: Options = {}) {
             }
           : undefined,
     })
-  const tools = options.tools ?? createProviders()
+  const vault = options.vault ?? credentialVault(process.env.TRAVEL_CREDENTIAL_KEY)
   const jobs = store.jobs
   const lease = options.leaseMs ?? 30000
   const controllers = new Map<string, AbortController>()
@@ -62,7 +64,7 @@ export function createWorker(store: Store, options: Options = {}) {
             preferences: job.preferences,
             message: job.message,
             signal,
-            tools,
+            tools: options.tools ?? (await loadSources(store, vault)).tools,
             now: new Date(Date.now() + 8 * 3600_000).toISOString().replace('Z', '+08:00'),
             async onProgress(message) {
               if (!(await jobs.progress(job, message))) controller.abort()

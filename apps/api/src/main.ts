@@ -8,7 +8,7 @@ loadModelKey()
 const config = settings()
 const store = await Store.open(config.database, config.base, process.env.TRAVEL_WEBHOOK_URL)
 const worker = config.embedded
-  ? createWorker(store, { concurrency: config.concurrency, webhook: createWebhook() })
+  ? createWorker(store, { concurrency: config.concurrency, webhook: createWebhook(), vault: config.vault })
   : undefined
 const shutdown = new AbortController()
 const app = createApi(store, config, { onCancel: (id) => worker?.cancel(id) })
