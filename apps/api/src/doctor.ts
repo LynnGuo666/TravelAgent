@@ -1,14 +1,17 @@
 import { parseArgs } from 'node:util'
 import { isAIConfigured } from '@travel/agent'
-import { loadModelKey } from '@travel/config'
+import { loadModelKey, settings, type Settings } from '@travel/config'
+import { Store } from '@travel/store'
+import { loadSources } from '@travel/worker'
 import type { Tool } from '@travel/domain'
 import { createProviders } from '@travel/providers'
 
 type Row = Record<string, unknown>
-type Status = '有数据' | '已连接' | '未验证' | '不可用'
+type Status = '有数据' | '已连接' | '未验证' | '不可用' | '已停用'
 type Finding = { status: Status; detail: string }
 type Probe = {
   label: string
+  sources: string[]
   tool: string
   args: Row
   inspect(data: Row): Finding
@@ -34,6 +37,7 @@ const counted = (count: number, detail: string): Finding => ({
 function rail(source: 'rail12306' | 'tuniu', date: string): Probe {
   return {
     label: source === 'rail12306' ? '12306 直达' : '途牛火车',
+    sources: [source],
     tool: 'travel_search_transport',
     args: {
       originCity: '上海',
@@ -81,6 +85,7 @@ function probes(date: string): Probe[] {
     rail('rail12306', date),
     {
       label: '道旅酒店',
+      sources: ['dida'],
       tool: 'travel_search_stays',
       args: { city: '杭州', area: '西湖', checkInDate: date, stayNights: 2, size: 3 },
       inspect(data) {
@@ -101,6 +106,7 @@ function probes(date: string): Probe[] {
     },
     {
       label: '飞猪地点',
+      sources: ['flyai'],
       tool: 'travel_search_places',
       args: { city: '杭州', keyword: '西湖' },
       inspect(data) {
@@ -112,6 +118,7 @@ function probes(date: string): Probe[] {
     rail('tuniu', date),
     {
       label: '地图定位',
+      sources: ['amap', 'mapkit', 'osm'],
       tool: 'travel_map_geocode',
       args: { city: '杭州', address: '杭州东站', provider: 'auto' },
       inspect(data) {
@@ -139,6 +146,7 @@ function probes(date: string): Probe[] {
     },
     {
       label: 'Trip.com',
+      sources: ['trip'],
       tool: 'travel_trip_discover',
       args: {},
       inspect(data) {
@@ -190,10 +198,13 @@ export async function diagnose(
   tools: Tool[] = createProviders(),
   now = Date.now(),
   timeoutMs = 45_000,
+  active?: { overrides: string[]; disabled: string[] },
 ) {
   const env = process.env
   const remote = !!env.TRAVEL_MCP_BASE
   const present = (s?: string) => (s?.trim() ? '已设置' : '未设置')
+  const state = (id: string, key?: string) =>
+    active?.overrides.includes(id) ? '已由管理页覆盖' : present(key)
   const mode = remote ? '远程聚合网关，令牌' + present(env.TRAVEL_MCP_TOKEN) : '包内调用'
   const lines = [
     '旅笺数据源自检 · ' + mode + ' · 客户端注册 ' + tools.length + ' 个工具',
@@ -215,17 +226,19 @@ export async function diagnose(
     )
     lines.push(
       '本机凭据　道旅' +
-        present(env.DIDA_API_KEY) +
+        state('dida', env.DIDA_API_KEY) +
         ' · 飞猪' +
-        present(env.FLYAI_API_KEY) +
+        state('flyai', env.FLYAI_API_KEY) +
         ' · 途牛' +
-        present(env.TUNIU_API_KEY) +
+        state('tuniu', env.TUNIU_API_KEY) +
         ' · 高德' +
-        present(env.AMAP_API_KEY),
+        state('amap', env.AMAP_API_KEY),
     )
   } else lines.push('供应商凭据由网关管理，本机无法确认。')
   if (!live) {
-    lines.push('离线检查未验证上游服务。执行 pnpm run doctor --live 可实查公开样例，可能消耗供应商配额。')
+    lines.push(
+      '离线检查未验证上游服务，仅核对进程配置，不读取管理页覆盖值。执行 pnpm run doctor --live 可实查公开样例，可能消耗供应商配额。',
+    )
     return { lines, ok: tools.length > 0 }
   }
   const date = new Date(now + 8 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10)
@@ -237,6 +250,10 @@ export async function diagnose(
     Array.from({ length: 3 }, async () => {
       while (next < checks.length) {
         const index = next++
+        if (checks[index].sources.every((id) => active?.disabled.includes(id))) {
+          results[index] = { status: '已停用', detail: '管理页已停用该来源，未发起查询' }
+          continue
+        }
         results[index] = await inspect(
           checks[index],
           tools,
@@ -251,15 +268,30 @@ export async function diagnose(
   return { lines, ok: results.some((r) => r.status === '有数据') }
 }
 
+export async function diagnoseActive(store: Store, config: Settings) {
+  const active = await loadSources(store, config.vault)
+  return diagnose(true, active.tools, Date.now(), 45_000, active)
+}
+
+async function liveReport() {
+  const config = settings()
+  const store = await Store.open(config.database, config.base)
+  try {
+    return await diagnoseActive(store, config)
+  } finally {
+    await store.close()
+  }
+}
+
 if (import.meta.main) {
   try {
     const { values } = parseArgs({ options: { live: { type: 'boolean', default: false } } })
     loadModelKey()
-    const result = await diagnose(values.live)
+    const result = values.live ? await liveReport() : await diagnose(false)
     console.log(result.lines.join('\n'))
     if (!result.ok) process.exitCode = 1
   } catch {
-    console.error('自检未启动。请核对网关配置和用法 pnpm run doctor [--live]。')
+    console.error('自检未启动。请核对数据库、凭据密钥、网关配置和用法 pnpm run doctor [--live]。')
     process.exitCode = 1
   }
 }

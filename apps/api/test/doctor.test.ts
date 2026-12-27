@@ -150,3 +150,24 @@ it('客户端不响应取消时整个检测仍能及时结束', async () => {
   expect(report.lines.join('\n')).toContain('查询超时')
   expect(report.lines.join('\n')).toContain('当前数据包未注册该工具')
 })
+
+it('实查采用管理页配置，停用的来源不会被探测，也不计入查询失败', async () => {
+  vi.stubEnv('TRAVEL_MCP_BASE', '')
+  vi.stubEnv('DIDA_API_KEY', secret)
+  const run = vi.fn()
+  const { lines, ok } = await diagnose(
+    true,
+    [fake('travel_search_transport', run), fake('travel_search_stays', run)],
+    now,
+    1000,
+    {
+      overrides: ['dida'],
+      disabled: ['dida', 'flyai', 'tuniu', 'trip', 'mapkit', 'amap', 'osm', 'rail12306'],
+    },
+  )
+  expect(run).not.toHaveBeenCalled()
+  expect(ok).toBe(false)
+  expect(lines.filter((x) => x.includes('[已停用]'))).toHaveLength(6)
+  expect(lines.join('\n')).toContain('道旅已由管理页覆盖')
+  expect(lines.join('\n')).not.toContain(secret)
+})
