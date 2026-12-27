@@ -118,12 +118,17 @@ function asEvidence(kind: Category, field: string, row: Row, parent: Row, args: 
   if (kind === 'ticket' && rows(args.places).length && !quote?.visitDate) return
   const tags: string[] = []
   if (kind === 'transport') {
-    if (typeof row.durationMinutes === 'number' && row.durationMinutes > 0) tags.push(row.durationMinutes + ' 分钟')
     if (typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
     if (typeof row.seatsAvailable === 'number') tags.push('余 ' + row.seatsAvailable + ' 张')
   }
   const parsed = OptionSchema.safeParse({
     id: 'candidate', title, subtitle: subtitle || undefined, tags: tags.length ? tags : undefined,
+    ...(kind === 'transport' && {
+      // The allowlisted result bucket identifies the mode even when service codes overlap.
+      transportMode: field.endsWith('Trains') ? 'train' : 'flight',
+      durationMinutes: typeof row.durationMinutes === 'number' && Number.isSafeInteger(row.durationMinutes)
+        && row.durationMinutes > 0 ? row.durationMinutes : undefined,
+    }),
     url: url?.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048
       ? url.href : undefined,
     departureAt: short(row.departureAt, 50) || undefined, arrivalAt: short(row.arrivalAt, 50) || undefined,
@@ -137,6 +142,7 @@ function view({ ref, option, kind, alternateSeats }: Entry) {
   const { title, subtitle, origin, destination, departureAt, arrivalAt, point: coords, quote } = option
   return {
     ref, kind, title, subtitle: short(subtitle, 120) || undefined, origin, destination,
+    transportMode: option.transportMode, durationMinutes: option.durationMinutes,
     departureAt, arrivalAt, alternateSeats, tags: option.tags,
     ...(coords && { lat: coords.lat, lng: coords.lng, coordinateSystem: coords.coordinateSystem }),
     ...(quote && {
@@ -152,6 +158,7 @@ function brief({ ref, kind, option: o }: Entry) {
   const route = [o.origin, o.departureAt, o.destination, o.arrivalAt].filter(Boolean).join(' ')
   return {
     ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
+    transportMode: o.transportMode, durationMinutes: o.durationMinutes,
     price: q ? [q.amount ?? '待查', q.currency, q.basis, q.status, q.source, q.date,
       q.visitDate ? '游玩日' + q.visitDate : '', q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
     point: o.point ? [o.point.lat, o.point.lng, o.point.coordinateSystem] : undefined,
@@ -254,7 +261,7 @@ export class EvidenceBook {
         const ref = search.id + '.' + (search.entries.length + 1)
         this.indexed.set(ref, evidence)
         const entry: Entry = { ...evidence, ref }
-        if (kind === 'transport' && row.trainNumber && !row.transfer && row.priceComplete === true) {
+        if (evidence.option.transportMode === 'train' && row.trainNumber && !row.transfer && row.priceComplete === true) {
           // A seat-specific reference points at the actual fare, not the default cheapest class.
           const choices: NonNullable<Entry['alternateSeats']> = []
           for (const seat of rows(row.seatOptions).slice(0, 12)) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateBudget, validatePage, type Page, type Quote } from '../src/index.js'
+import { calculateBudget, OptionSchema, validatePage, type Page, type Quote } from '../src/index.js'
 
 function choice(id: string, amount: number | null, extra: Partial<Quote> = {}) {
   const quote: Quote = {
@@ -25,6 +25,19 @@ function trip(...blocks: Page['blocks']): Page {
 }
 
 describe('行程数据契约', () => {
+  it('交通方式和整分钟耗时可缺省，兼容旧版标签', () => {
+    const legacy = { id: 'a', title: 'G1', tags: ['240 分钟'] }
+    expect(OptionSchema.parse(legacy)).toEqual(legacy)
+    for (const transportMode of ['flight', 'train']) {
+      const current = { ...legacy, transportMode, durationMinutes: 240 }
+      expect(OptionSchema.parse(current)).toEqual(current)
+    }
+    expect(OptionSchema.safeParse({ ...legacy, transportMode: 'unknown' }).success).toBe(false)
+    for (const durationMinutes of [0, -10, 1.5, '120', Infinity]) {
+      expect(OptionSchema.safeParse({ ...legacy, durationMinutes }).success).toBe(false)
+    }
+  })
+
   it('拒绝重复段、丢失的选项、日期倒置和不安全的链接', () => {
     const a = choice('去程', 100)
     expect(() => validatePage(trip(a, a))).toThrow('行程块 ID 重复')

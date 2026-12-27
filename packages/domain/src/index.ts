@@ -39,6 +39,8 @@ export const OptionSchema = z.object({
   description: note.optional(),
   recommended: z.boolean().optional(),
   quote: QuoteSchema.optional(),
+  transportMode: z.enum(['flight', 'train']).optional(),
+  durationMinutes: z.number().int().positive().optional(),
   departureAt: z.string().max(50).optional(),
   arrivalAt: z.string().max(50).optional(),
   origin: label.optional(),
