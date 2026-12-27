@@ -8,6 +8,7 @@ import { useSessionSync } from './Session'
 import './hero.css'
 import './base.css'
 import { Home } from './Home'
+import { Appearance } from './Appearance'
 
 const Workspace = lazy(() => import('./Workspace'))
 const Admin = lazy(() => import('./admin/Admin'))
@@ -41,6 +42,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   return (
     <main className="home center-state">
       <div className="panorama" aria-hidden="true" />
+      <Appearance />
       <Brand />
       <form className="login" onSubmit={login}>
         <Input

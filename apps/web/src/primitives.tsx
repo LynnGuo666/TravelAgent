@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button, Modal, ModalBody, ModalContent, ModalHeader, Spinner as HeroSpinner } from '@heroui/react'
 import { AlertCircle, ArrowRight, X } from 'lucide-react'
+import { Appearance } from './Appearance'
 
 export function Brand({ compact }: { compact?: boolean }) {
   return (
@@ -72,6 +73,7 @@ export function Spinner() {
 export function Unavailable({ reason, retry }: { reason: string; retry?: () => void }) {
   return (
     <section className="center-state">
+      <Appearance />
       <Brand />
       <h1>暂时无法打开行程</h1>
       <p role="alert">{reason}</p>

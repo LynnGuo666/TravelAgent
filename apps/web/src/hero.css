@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @plugin "./hero.ts";
+@custom-variant dark (&:where(.dark, .dark *));
 @source "../node_modules/@heroui/theme/dist";
 @source "./**/*.tsx";
 @source "../../../packages/travel-ui/src/**/*.tsx";
