@@ -57,3 +57,23 @@ curl --fail-with-body -sS "${TRAVEL_API_URL:-http://127.0.0.1:4180}/v1/tasks" \
 清单使用 `{"type":"check","blockId":"todo","itemId":"id","checked":true}`，确认使用 `{"type":"confirm"}`。ID 以返回的页面为准。时间轴的 `choiceId` 指向交通或住宿备选组，改选时重新解析日程。若与相邻时间相冲突，向用户展示 `conflict` 字段。地图中关联的住宿点随之变化，缺失坐标时暂存于 `unlocated`。预算用 `@travel/domain` 的 `calculateBudget(page)` 按币种、整段住宿和出行人数计算。
 
 创建与追问可指定 `Idempotency-Key`，重试复用相同标识和请求体。一次新操作使用新标识。请求体最大 64 KiB，消息最长 8000 字符。错误返回 `{error:{code,message}}`。401 需认证，403 来源被拒绝，404 无访问权限或记录不存在，409 表示有任务在处理、版本已改变或幂等键冲突。收到 409 时重新读取行程并核对改动。413、422 分别表示请求过大或字段无效。
+
+## 核对报价
+
+报价中的 `observedAt` 是实际获取时间，`date` 是价格对应日。门票另有计划游玩日 `visitDate`。例如 1 月 5 日出游，供应商只返回 1 月 15 日的起价，页面仍可展示票种与两个日期，合计会排除它。请使用 `calculateBudget` 的分币种结果。不要对列表中的 `amount` 直接求和。整段房价已包含 `nights` 晚，`starting`、`unverified` 和缺价项均不计入合计。
+
+## 管理接口
+
+管理页使用单独的管理口令和 HttpOnly Cookie。关闭时管理 API 返回 404。请求中不能附带 Bearer 或行程令牌。即使在本机也须登录。管理更新会影响所有用户后续发起的查询。
+
+| 方法与路径 | 请求体 | 成功响应 |
+| --- | --- | --- |
+| POST `/v1/admin/session` | `{key}` | `{ok:true}` 并设置会话 |
+| GET `/v1/admin` | — | [AdminOverview](../packages/domain/src/admin.ts)，含来源、策略版本、汇总统计及近期任务状态 |
+| PUT `/v1/admin/sources` | `{revision,policy,credentials?}` | 更新后的 AdminOverview |
+| POST `/v1/admin/diagnostics` | `{}` | `{ok,lines}`，每项分别报告状态 |
+| DELETE `/v1/admin/session` | — | 清除会话 |
+
+更新时先读出 `revision` 和完整的 `policy`，保留各优先级组的所有成员，通过 `disabled` 表示停用。请求携带的版本过期会收到 409。可选的 `credentials` 只含需要更改的键，支持 `dida`、`flyai`、`tuniu`、`amap`、`duffel`。值设为 `null` 可移除数据库中的覆盖值，恢复从环境读取。返回值只包含配置来源。未设置保管密钥时仍可改策略，保存凭据返回 422。
+
+实查会发起只读的公开样例查询。单个进程只允许同时运行一次，每次启动至少间隔 30 秒，过快会返回 429。`ok` 表示至少一项产生了有效数据，判断单个来源时请查看对应行。远程网关模式下由网关管理策略及凭据，本机更新返回 409。
