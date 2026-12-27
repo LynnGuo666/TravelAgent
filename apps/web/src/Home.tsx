@@ -1,3 +1,4 @@
+import { Button, Textarea } from '@heroui/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
@@ -75,9 +76,18 @@ function TripList({ onClose }: { onClose: () => void }) {
             setInvalid(false)
           }}
         />
-        <button type="submit" disabled={!link.trim()} className="icon-button" aria-label="打开行程链接">
+        <Button
+          isIconOnly
+          radius="full"
+          variant="light"
+          color="primary"
+          type="submit"
+          isDisabled={!link.trim()}
+          className="icon-button"
+          aria-label="打开行程链接"
+        >
           <ArrowRight size={18} />
-        </button>
+        </Button>
       </form>
       {invalid && <Notice>请粘贴包含 /t/ 和行程编号的链接。</Notice>}
       {error && <Notice>{error}</Notice>}
@@ -86,10 +96,10 @@ function TripList({ onClose }: { onClose: () => void }) {
         <div className="empty-trips">
           <Map size={32} />
           <h3>还没有行程</h3>
-          <p>告诉旅笺你的想法，规划过的旅程会保存在这里。</p>
-          <button type="button" onClick={onClose} className="button primary">
+          <p>规划好的旅程会保存在这里。</p>
+          <Button color="primary" type="button" onPress={onClose} className="button primary">
             去规划
-          </button>
+          </Button>
         </div>
       )}
       <div className="trip-list">
@@ -173,14 +183,26 @@ export function Home({ config }: { config: Config }) {
       <header className="home-nav">
         <Brand />
         <nav aria-label="个人中心">
-          <button className="button" type="button" onClick={() => setPanel('preferences')}>
+          <Button
+            variant="light"
+            color="primary"
+            className="button"
+            type="button"
+            onPress={() => setPanel('preferences')}
+          >
             <SlidersHorizontal size={17} />
             旅行偏好
-          </button>
-          <button className="button secondary" type="button" onClick={() => setPanel('trips')}>
+          </Button>
+          <Button
+            variant="bordered"
+            color="primary"
+            className="button secondary"
+            type="button"
+            onPress={() => setPanel('trips')}
+          >
             <NotebookTabs size={17} />
             我的行程
-          </button>
+          </Button>
           {config.authRequired && <Logout />}
         </nav>
       </header>
@@ -195,9 +217,7 @@ export function Home({ config }: { config: Config }) {
           </span>
           ？
         </h1>
-        <p>
-          说说你的旅行想法，<span>旅笺会整理一份可以随时调整的行程。</span>
-        </p>
+        <p>说说你的想法，生成可调整的行程。</p>
         <form
           className="composer"
           onSubmit={(event) => {
@@ -205,17 +225,20 @@ export function Home({ config }: { config: Config }) {
             void create()
           }}
         >
-          <textarea
+          <Textarea
+            minRows={3}
+            maxRows={7}
+            classNames={{ inputWrapper: 'plain-editor' }}
             aria-label="描述你的旅行需求"
             value={draft}
             ref={input}
-            disabled={!!pending}
-            onChange={(event) => {
-              setDraft(event.target.value)
+            isDisabled={!!pending}
+            onValueChange={(value) => {
+              setDraft(value)
               setError('')
             }}
             maxLength={8000}
-            placeholder="比如，从上海出发玩三天，想去山里住一晚，顺便逛逛当地的早市……"
+            placeholder="从上海出发，去杭州慢慢玩三天…"
             onKeyDown={(event) => {
               if (
                 !event.nativeEvent.isComposing &&
@@ -230,52 +253,59 @@ export function Home({ config }: { config: Config }) {
           />
           <div className="compose-tools">
             <div className="constraints">
-              <button
+              <Button
+                variant="light"
+                color="primary"
                 type="button"
-                disabled={!!pending}
+                isDisabled={!!pending}
                 className={details.startDate ? 'chosen' : ''}
-                onClick={() => setSetting('dates')}
+                onPress={() => setSetting('dates')}
               >
                 <CalendarDays size={16} />
                 {details.startDate
                   ? shortDate(details.startDate) + (details.endDate ? '–' + shortDate(details.endDate) : '')
                   : '日期'}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="light"
+                color="primary"
                 type="button"
-                disabled={!!pending}
+                isDisabled={!!pending}
                 className={details.travellers ? 'chosen' : ''}
-                onClick={() => setSetting('travellers')}
+                onPress={() => setSetting('travellers')}
               >
                 <Users size={16} />
                 {details.travellers ? details.travellers + ' 人' : '人数'}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="light"
+                color="primary"
                 type="button"
-                disabled={!!pending}
+                isDisabled={!!pending}
                 className={details.budget ? 'chosen' : ''}
-                onClick={() => setSetting('budget')}
+                onPress={() => setSetting('budget')}
               >
                 <Wallet size={16} />
                 {details.budget ? '¥' + details.budget.toLocaleString('zh-CN') : '预算'}
-              </button>
+              </Button>
             </div>
-            <button
+            <Button
+              color="primary"
               aria-label="开始规划"
               type="submit"
-              disabled={disabled}
+              isDisabled={disabled}
               className="button primary plan-submit"
             >
               <span>开始规划</span>
               {pending === 'create' ? <Spinner /> : <ArrowUp size={20} />}
-            </button>
+            </Button>
           </div>
         </form>
 
         {error && <Notice>{error}</Notice>}
         {!config.aiConfigured && (
           <p className="unconfigured" role="status">
-            这里还没有配置 AI 模型，可以先体验示例行程。
+            AI 暂未配置，可先体验示例。
           </p>
         )}
         {config.aiConfigured && (
@@ -306,9 +336,16 @@ export function Home({ config }: { config: Config }) {
             </button>
           </div>
         )}
-        <button className="example-link" type="button" disabled={!!pending} onClick={() => void create(true)}>
-          {pending === 'demo' ? <Spinner /> : <BookOpen size={16} />} 浏览示例行程 <ArrowRight size={15} />
-        </button>
+        <Button
+          variant="light"
+          color="primary"
+          className="example-link"
+          type="button"
+          isDisabled={!!pending}
+          onPress={() => void create(true)}
+        >
+          {pending === 'demo' ? <Spinner /> : <BookOpen size={16} />} 示例行程 <ArrowRight size={15} />
+        </Button>
       </section>
       <footer className="home-footer">
         <a href="/admin">管理</a>

@@ -33,14 +33,14 @@
 .composer:focus-within { border-color: #869d8d; box-shadow: 0 12px 32px #1d442b0f, 0 0 0 3px #1949350a; }
 .composer textarea {
   width: 100%; font-size: 17px; border: 0; outline: none; padding: 1px 4px;
-  height: 74px; background: transparent; line-height: 1.7;
+  background: transparent; line-height: 1.7;
 }
 .composer textarea::placeholder { color: #7e8982; }
 .compose-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .constraints { display: flex; gap: 7px; flex-wrap: wrap; }
 .constraints button, .inline-options button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  border-radius: 30px; border: 1px solid var(--line); font-size: 14px; min-height: 36px;
+  border-radius: 30px; border: 1px solid var(--line); font-size: 14px; height: 36px; min-width: 0;
   color: #45584f; padding-inline: 13px; white-space: nowrap;
 }
 .constraints button:hover, .inline-options button:hover { background: #f6f8f5; }
@@ -96,10 +96,9 @@
   .home-nav .button.secondary { padding-inline: 12px; }
   .greeting { margin-top: clamp(36px, 9svh, 82px); width: calc(100% - 32px); }
   .greeting h1 { font-size: clamp(29px, 8.3vw, 42px); }
-  .greeting p span { display: block; }
   .greeting p { max-width: 278px; font-size: 15px; margin-top: 13px; text-wrap: balance; }
   .composer { margin-top: 24px; padding: 16px 13px 13px; border-radius: 20px; }
-  .composer textarea { font-size: 16px; height: 88px; }
+  .composer textarea { font-size: 16px; }
   .constraints { gap: 5px; }
   .constraints button { font-size: 13px; min-height: 36px; padding-inline: 10px; gap: 4px; }
   .plan-submit { width: 42px; min-height: 42px; flex-shrink: 0; padding: 0; }
