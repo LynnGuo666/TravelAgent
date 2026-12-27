@@ -1,5 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, BookOpen, ChevronRight, ChevronUp, CirclePause, List, RotateCcw } from 'lucide-react'
+import { Button, Textarea } from '@heroui/react'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  ArrowUp,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CirclePause,
+  List,
+  RotateCcw,
+} from 'lucide-react'
 import type { Page, Trip } from '@travel/domain'
 import { Notice, Spinner } from './primitives'
 import { readSetting, saveSetting } from './utils'
@@ -15,6 +25,44 @@ type ConversationProps = {
   onCancel: () => void
   onSend: (message: string) => Promise<boolean>
   onPlan: () => void
+}
+
+function MessageText({ content, showAll }: { content: string; showAll: boolean }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const id = useId()
+  const [expanded, setExpanded] = useState(false)
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || showAll || expanded) return
+    const size = new ResizeObserver(() => {
+      if (el.clientHeight) setLong(el.scrollHeight > el.clientHeight + 1)
+    })
+    size.observe(el)
+    return () => size.disconnect()
+  }, [showAll, expanded, content])
+
+  return (
+    <>
+      <p ref={ref} id={id} className={!showAll && !expanded ? 'message-preview' : undefined}>
+        {content}
+      </p>
+      {!showAll && long && (
+        <Button
+          className="read-more"
+          size="sm"
+          variant="light"
+          color="primary"
+          aria-controls={id}
+          aria-expanded={expanded}
+          onPress={() => setExpanded(!expanded)}
+        >
+          {expanded ? '收起' : '展开全文'}
+          {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
+      )}
+    </>
+  )
 }
 
 function Contents({ page, onJump }: { page: Page; onJump: (id: string) => void }) {
@@ -48,10 +96,15 @@ export function Conversation({
   const key = 'message:' + trip.id
   const [draft, setDraft] = useState(() => readSetting(key) ?? '')
   const [showContents, setShowContents] = useState(false)
+  const [history, setHistory] = useState(false)
   const log = useRef<HTMLDivElement>(null)
   const task = trip.task
   const title = preview ? '历史版本目录' : trip.demo ? '行程目录' : '与旅笺对话'
   const outlineOnly = trip.demo || preview
+  const lastUser = page
+    ? trip.messages.reduce((last, message, i) => (message.role === 'user' ? i : last), 0)
+    : 0
+  const start = history ? 0 : lastUser
   const retry =
     task?.status === 'failed' || task?.status === 'cancelled'
       ? trip.messages
@@ -83,14 +136,16 @@ export function Conversation({
       <div className="conversation-title">
         <h2>{title}</h2>
         {page && !outlineOnly && (
-          <button
+          <Button
+            variant="light"
+            color="primary"
             type="button"
             className="button"
-            onClick={() => setShowContents((value) => !value)}
+            onPress={() => setShowContents((value) => !value)}
             aria-expanded={showContents}
           >
             {showContents ? <ChevronUp size={16} /> : <List size={16} />}目录
-          </button>
+          </Button>
         )}
       </div>
       {page && (outlineOnly || showContents) ? (
@@ -98,25 +153,45 @@ export function Conversation({
           {trip.demo && !preview && (
             <>
               <div className="sample-art" aria-hidden="true" />
-              <p className="intro">
-                试着换一家住处，看看预算如何变化。旅笺会自动保存每次选择，你也可以恢复历史版本。
-              </p>
+              <p className="intro">试试换一家住处，看预算如何变化。</p>
             </>
           )}
           <Contents page={page} onJump={onJump} />
         </div>
       ) : (
         <div className="conversation-scroll" ref={log}>
+          {lastUser > 0 && (
+            <Button
+              size="sm"
+              variant="flat"
+              color="primary"
+              radius="full"
+              className="chat-history"
+              aria-expanded={history}
+              onPress={() => {
+                setHistory(!history)
+                log.current?.scrollTo({ top: 0 })
+              }}
+            >
+              {history ? '只看最近对话' : '之前的 ' + lastUser + ' 条消息'}
+              {history ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </Button>
+          )}
           <div className="messages" role="log" aria-label="对话记录">
-            {trip.messages.map((message, index) => (
-              <div key={index} className={'speech ' + message.role}>
+            {trip.messages.slice(start).map((message, index) => (
+              <div key={message.createdAt + ':' + (start + index)} className={'speech ' + message.role}>
                 {message.role === 'assistant' && (
                   <div className="speaker">
                     <img src="/mark.svg" width="22" height="22" alt="" />
                     旅笺
                   </div>
                 )}
-                <p>{message.content}</p>
+                <MessageText
+                  content={message.content}
+                  showAll={
+                    !page || (task?.status === 'needs_input' && index + start === trip.messages.length - 1)
+                  }
+                />
               </div>
             ))}
             {fallbackReply && (
@@ -134,21 +209,29 @@ export function Conversation({
           {task?.status === 'failed' && <Notice>{task.error || '这次规划没有完成。'}</Notice>}
           {task?.status === 'cancelled' && <p className="progress-note">已停止本次规划。</p>}
           {retry && !draft && aiConfigured && (
-            <button
+            <Button
+              variant="bordered"
+              color="primary"
               className="button secondary retry-send"
               type="button"
-              disabled={pending}
-              onClick={() => void submit(retry)}
+              isDisabled={pending}
+              onPress={() => void submit(retry)}
             >
               <RotateCcw size={15} />
               重新规划
-            </button>
+            </Button>
           )}
           {page && !busy && (
-            <button className="button secondary view-plan" type="button" onClick={onPlan}>
+            <Button
+              variant="bordered"
+              color="primary"
+              className="button secondary view-plan"
+              type="button"
+              onPress={onPlan}
+            >
               <BookOpen size={16} />
               查看行程
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -169,13 +252,17 @@ export function Conversation({
               void submit(draft)
             }}
           >
-            <textarea
+            <Textarea
+              variant="flat"
+              minRows={2}
+              maxRows={6}
+              classNames={{ inputWrapper: 'plain-editor' }}
               aria-label="给旅笺发消息"
-              placeholder={task?.status === 'needs_input' ? '补充你的想法…' : '想怎么调整？告诉旅笺…'}
+              placeholder={task?.status === 'needs_input' ? '补充你的想法…' : '想怎么调整？'}
               value={draft}
               maxLength={8000}
-              disabled={pending}
-              onChange={(event) => setDraft(event.target.value)}
+              isDisabled={pending}
+              onValueChange={setDraft}
               onKeyDown={(event) => {
                 if (
                   !event.nativeEvent.isComposing &&
@@ -189,21 +276,31 @@ export function Conversation({
               }}
             />
             <div className="send-bar">
-              <small>{busy ? '规划完成后可继续发送' : '仅调整计划，不会下单'}</small>
+              {busy && <small>完成后可继续发送</small>}
               {busy ? (
-                <button className="button secondary" type="button" disabled={pending} onClick={onCancel}>
+                <Button
+                  variant="bordered"
+                  color="primary"
+                  className="button secondary"
+                  type="button"
+                  isDisabled={pending}
+                  onPress={onCancel}
+                >
                   <CirclePause size={16} />
                   停止
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
+                  isIconOnly
+                  radius="full"
+                  color="primary"
                   className="button primary"
                   type="submit"
-                  disabled={pending || !draft.trim()}
+                  isDisabled={pending || !draft.trim()}
                   aria-label="发送消息"
                 >
                   <ArrowUp size={19} />
-                </button>
+                </Button>
               )}
             </div>
           </form>

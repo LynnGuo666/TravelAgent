@@ -1,3 +1,4 @@
+import { Button } from '@heroui/react'
 import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
@@ -181,45 +182,58 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
       <header className="workspace-nav">
         <div className="workspace-brand">
           <Brand compact />
-          <button
+          <Button
+            isIconOnly
+            radius="full"
+            variant="light"
+            color="primary"
             className="icon-button"
             type="button"
-            onClick={() => setCollapsed(!collapsed)}
+            onPress={() => setCollapsed(!collapsed)}
             aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
             aria-expanded={!collapsed}
           >
             {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
-          </button>
+          </Button>
         </div>
         <nav aria-label="行程工具">
           <a className="button" href="/" aria-label="新建行程">
             <Plus size={18} />
             <span>新建行程</span>
           </a>
-          <button
+          <Button
+            variant="light"
+            color="primary"
             className="button"
             type="button"
-            onClick={() => setPanel('history')}
-            disabled={!trip.page || pending}
+            onPress={() => setPanel('history')}
+            isDisabled={!trip.page || pending}
             aria-label="历史版本"
           >
             <History size={18} />
             <span>历史版本</span>
-          </button>
-          <button
+          </Button>
+          <Button
+            color="primary"
             className="button primary"
             type="button"
-            onClick={() => setPanel('share')}
-            disabled={!!preview}
+            onPress={() => setPanel('share')}
+            isDisabled={!!preview}
           >
             <Share2 size={16} />
             分享
-          </button>
+          </Button>
         </nav>
       </header>
 
       <nav className="mobile-tabs" aria-label="工作区">
-        <button type="button" aria-pressed={tab === 'chat'} onClick={() => setTab('chat')}>
+        <Button
+          variant="light"
+          color="primary"
+          type="button"
+          aria-pressed={tab === 'chat'}
+          onPress={() => setTab('chat')}
+        >
           {outlineOnly ? (
             <>
               <List size={16} />
@@ -231,11 +245,17 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
               对话
             </>
           )}
-        </button>
-        <button type="button" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}>
+        </Button>
+        <Button
+          variant="light"
+          color="primary"
+          type="button"
+          aria-pressed={tab === 'plan'}
+          onPress={() => setTab('plan')}
+        >
           <BookOpen size={16} />
           行程
-        </button>
+        </Button>
       </nav>
       {(error || failure) && (
         <Notice>
@@ -278,10 +298,17 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                 预览 V{preview.version.revision}
                 {preview.confirmed ? ' · 已确认' : ''}
               </span>
-              <button className="button" type="button" onClick={() => view(null)} disabled={pending}>
+              <Button
+                variant="light"
+                color="primary"
+                className="button"
+                type="button"
+                onPress={() => view(null)}
+                isDisabled={pending}
+              >
                 <X size={16} />
                 回到当前
-              </button>
+              </Button>
             </div>
           )}
           <section className="document" aria-label="旅行方案" ref={documentArea}>
@@ -310,22 +337,30 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                     <Spinner />
                     {task?.progress || '正在规划'}
                   </span>
-                  <button className="button secondary" type="button" disabled={pending} onClick={cancel}>
+                  <Button
+                    variant="bordered"
+                    color="primary"
+                    className="button secondary"
+                    type="button"
+                    isDisabled={pending}
+                    onPress={cancel}
+                  >
                     停止规划
-                  </button>
+                  </Button>
                 </>
               ) : preview ? (
                 <>
                   <span className="plan-state">历史版本 · 仅供查看</span>
-                  <button
+                  <Button
+                    color="primary"
                     className="button primary"
                     type="button"
-                    disabled={pending}
-                    onClick={() => setApproval({ action: 'restore', revision })}
+                    isDisabled={pending}
+                    onPress={() => setApproval({ action: 'restore', revision })}
                   >
                     <RotateCcw size={16} />
                     恢复此版本
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
@@ -347,17 +382,19 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                   </div>
                   <div className="plan-actions">
                     {!trip.demo && (
-                      <button
+                      <Button
+                        variant="light"
+                        color="primary"
                         className="button adjust"
                         type="button"
-                        onClick={() => {
+                        onPress={() => {
                           setTab('chat')
                           setCollapsed(false)
                         }}
                       >
                         <MessageCircle size={16} />
                         调整
-                      </button>
+                      </Button>
                     )}
                     {trip.confirmed ? (
                       <span className="confirmed">
@@ -365,14 +402,15 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                         已确认行程
                       </span>
                     ) : (
-                      <button
+                      <Button
+                        color="primary"
                         type="button"
-                        disabled={pending}
-                        onClick={() => setApproval({ action: 'confirm', revision })}
+                        isDisabled={pending}
+                        onPress={() => setApproval({ action: 'confirm', revision })}
                         className="button primary"
                       >
                         确认行程
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </>
@@ -407,16 +445,28 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         >
           <p>
             {approval.action === 'restore'
-              ? '将用当前预览的内容生成一个新版本，以前的行程仍可在历史版本中查看。'
-              : '旅笺会记录你的选择，不会预订或扣款。出发前请在供应商页面核对具体票价和余量。'}
+              ? '将另存为新版本，保留当前行程。'
+              : '仅记录选择，不会预订或扣款。请在预订前核对价格与余量。'}
           </p>
           <div className="dialog-actions">
-            <button className="button secondary" type="button" onClick={() => setApproval(null)}>
+            <Button
+              variant="bordered"
+              color="primary"
+              className="button secondary"
+              type="button"
+              onPress={() => setApproval(null)}
+            >
               取消
-            </button>
-            <button className="button primary" type="button" onClick={approve} disabled={disabled}>
+            </Button>
+            <Button
+              color="primary"
+              className="button primary"
+              type="button"
+              onPress={approve}
+              isDisabled={disabled}
+            >
               {approval.action === 'restore' ? '确定恢复' : '确认选择'}
-            </button>
+            </Button>
           </div>
         </Dialog>
       )}

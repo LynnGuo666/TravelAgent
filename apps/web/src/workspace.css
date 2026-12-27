@@ -97,6 +97,9 @@
 .messages { display: flex; flex-direction: column; gap: 24px; }
 .speech { font-size: 15px; line-height: 1.8; color: #293e35; overflow-wrap: anywhere; }
 .speech p { white-space: pre-line; }
+.speech .message-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.speech .read-more { font-size: 13px; gap: 4px; height: 30px; min-width: 0; margin: 2px 0 -5px -6px; padding-inline: 6px; }
+.chat-history { display: flex; margin: 0 auto 22px; font-size: 13px; background: #f4f6f2; color: var(--muted); }
 .speech.user {
   max-width: 88%; align-self: flex-end; padding: 12px 16px;
   border-radius: 18px 18px 4px 18px; background: #ebf2eb; color: #173f30;
@@ -108,11 +111,11 @@
 .conversation-scroll .button { margin-right: 8px; border-radius: 22px; }
 .follow-up { border-radius: 18px; padding: 11px 12px; background: #fff; border: 1px solid #d4dcd2; box-shadow: 0 4px 16px #183e3209; }
 .follow-up:focus-within { border-color: #869d8d; box-shadow: 0 0 0 3px #1949350a; }
-.follow-up textarea { display: block; border: none; width: 100%; height: 80px; padding: 3px; outline: none; line-height: 1.65; }
+.follow-up textarea { display: block; border: none; width: 100%; font-size: 16px; padding: 3px; outline: none; line-height: 1.65; }
 .send-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 .send-bar small { font-size: 12px; color: var(--muted); }
 .send-bar .button { border-radius: 24px; min-height: 38px; font-size: 14px; }
-.send-bar .primary { padding: 0; width: 38px; }
+.send-bar .primary { padding: 0; width: 38px; margin-left: auto; }
 .versions { list-style: none; margin: 0; padding: 0; }
 .versions button {
   width: 100%; text-align: left; border-top: 1px solid var(--line); padding: 16px 6px;
@@ -162,12 +165,11 @@
 }
 @media (max-width: 370px) {
   .plan-actions .adjust { display: none; }
-  .follow-up textarea { height: 64px; }
 }
 @media (max-height: 530px) {
   .workspace-nav { min-height: 48px; padding-block: 4px; }
   .conversation-title { display: none; }
-  .follow-up textarea { height: 40px; }
+  .follow-up textarea { max-height: 48px; overflow-y: auto; }
   .conversation-bottom { padding-block: 6px; }
 }
 @media print {
