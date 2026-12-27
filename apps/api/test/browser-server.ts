@@ -7,7 +7,13 @@ import { Store } from '@travel/store'
 import { createWorker } from '@travel/worker'
 import { createApi } from '../src/index.js'
 
-const config = settings({ TRAVEL_PORT: '4193' })
+// In-memory test instance. No external gateway, credentials or real self-check requests.
+process.env.TRAVEL_MCP_BASE = ''
+const config = settings({
+  TRAVEL_PORT: '4193',
+  TRAVEL_ADMIN_PASSWORD: 'browser-test-admin-only',
+  TRAVEL_CREDENTIAL_KEY: 'ab'.repeat(32),
+})
 const store = await Store.open(':memory:', config.base)
 const call = (name: string, args: object) => ({
   content: '',
@@ -92,6 +98,7 @@ const model: ChatModel = {
 }
 const worker = createWorker(store, {
   pollMs: 50,
+  vault: config.vault,
   run: createAgent({ model }),
   tools: [
     {
