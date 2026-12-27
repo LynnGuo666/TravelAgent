@@ -172,7 +172,24 @@ export function createApi(
     app.get('/t/:id', index)
     app.get('/admin', index)
     app.get('/admin/', index)
-    app.get('/*', serveStatic({ root: config.webRoot }))
+    const files = serveStatic({ root: config.webRoot })
+    app.get('/*', async (c, next) => {
+      const file = await files(c, next)
+      // Only a complete, versioned Vite bundle may outlive a page navigation.
+      // Check the actual response too: a directory can resolve to index.html.
+      if (
+        file?.status === 200 &&
+        /^\/assets\/[\w-]+-[\w-]{8}\.(?:js|css)$/.test(c.req.path) &&
+        !c.req.url.includes('?') &&
+        c.req.header('Authorization') === undefined &&
+        c.req.header('X-Trip-Token') === undefined &&
+        /^text\/(?:javascript|css)\b/.test(file.headers.get('Content-Type') ?? '')
+      ) {
+        file.headers.set('Cache-Control', 'private, max-age=31536000, immutable')
+        file.headers.append('Vary', 'Authorization, X-Trip-Token')
+      }
+      return file
+    })
   }
   app.notFound((c) => c.json(failure('NOT_FOUND', '找不到资源。'), 404))
   return app
