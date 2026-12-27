@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test'
 
+const compareRequest = '1 月 5 日上海到北京，下午三点前到，坐高铁还是飞机划算？'
+
 test('统一入口保留草稿，空铁排序不改选择，同段只计一张票', async ({ page }) => {
-  const request = '1 月 5 日上海到北京，下午三点前到，坐高铁还是飞机划算？'
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto('/')
   const input = page.getByLabel('描述你的旅行需求')
-  await input.fill(request)
+  await input.fill(compareRequest)
   await expect(page.getByRole('button', { name: /^(行程规划|机票|火车票|空铁对比)$/ })).toHaveCount(0)
   await page.reload()
-  await expect(input).toHaveValue(request)
+  await expect(input).toHaveValue(compareRequest)
   await page.getByRole('button', { name: '发送', exact: true }).click()
-  await expect(page.getByRole('log').getByText(request, { exact: true })).toBeVisible()
+  await expect(page.getByRole('log').getByText(compareRequest, { exact: true })).toBeVisible()
   const results = page.getByRole('region', { name: '查票结果', exact: true })
   await expect(results.getByRole('heading', { name: '上海到北京' })).toBeVisible()
   await expect(results.locator('[data-travel-block]')).toHaveCount(2)
@@ -48,6 +49,49 @@ test('统一入口保留草稿，空铁排序不改选择，同段只计一张�
   await page.getByRole('link', { name: '新对话' }).click()
   await expect(page).toHaveURL('/')
   await expect(input).toHaveValue('')
+})
+
+test('出发和到达时间按分钟取交集，排序与清空筛选不改变已选班次和预算', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByLabel('描述你的旅行需求').fill(compareRequest)
+  await page.getByRole('button', { name: '发送', exact: true }).click()
+  const results = page.getByRole('region', { name: '查票结果', exact: true })
+  const rows = results.locator('.tj-option-pick')
+  const flight = rows.filter({ hasText: 'MU1000' }).getByRole('radio')
+  const filter = results.getByRole('button', { name: /去程时间筛选/ })
+  const done = page.getByRole('button', { name: '完成', exact: true })
+  const subtotal = page.locator('.cost-shortcut')
+  await expect(flight).toBeChecked()
+
+  // G100 departs at 07:00 and arrives at 12:00. The selected flight leaves at 08:30.
+  await filter.click()
+  await page.getByLabel('最早出发', { exact: true }).fill('07:00')
+  await page.getByLabel('最晚出发', { exact: true }).fill('08:29')
+  await page.getByLabel('最早到达', { exact: true }).fill('10:55')
+  await page.getByLabel('最晚到达', { exact: true }).fill('12:00')
+  await done.click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('G100')
+  await expect(subtotal).toContainText('¥550')
+
+  await results.getByRole('button', { name: /去程排序/ }).click()
+  await page.getByRole('menu').getByText('早到达', { exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('G100')
+
+  // The flight meets only the arrival window, the train only the departure window.
+  await filter.click()
+  await page.getByLabel('最晚到达', { exact: true }).fill('11:59')
+  await done.click()
+  await expect(results.getByText('没有符合时段的班次')).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  await expect(subtotal).toContainText('¥550')
+  await results.getByRole('button', { name: '清除时间筛选', exact: true }).click()
+  await expect(rows).toHaveCount(2)
+  await expect(flight).toBeChecked()
+  await expect(subtotal).toContainText('¥550')
+  await expect(page.locator('.plan-state')).toContainText('V1')
 })
 
 test('只说目的地，补充后查高铁，再在原页扩展行程', async ({ page }) => {
