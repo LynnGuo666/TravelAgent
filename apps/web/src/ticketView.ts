@@ -1,11 +1,9 @@
 import type { Page } from '@travel/domain'
-import { modeKeys, modes, type Mode } from './searchMode'
 
-export function ticketView(source: Page | null, request = ''): { page: Page | null; mode: Mode } {
-  const requested = modeKeys.find((key) => key !== 'plan' && request.startsWith(modes[key].prefix))
-  if (!source) return { page: null, mode: requested ?? 'plan' }
-
-  const plan = { page: source, mode: 'plan' } as const
+// The same conversation can move between fares and a full itinerary on any revision.
+export function ticketView(source: Page | null): { page: Page | null; tickets: boolean } {
+  const plan = { page: source, tickets: false }
+  if (!source) return plan
   const choices = source.blocks.filter((block) => block.type === 'choices')
   if (!choices.length || choices.some((block) => block.kind !== 'transport')) return plan
   for (const block of source.blocks) {
@@ -21,13 +19,6 @@ export function ticketView(source: Page | null, request = ''): { page: Page | nu
     if (item.title !== [option.title, route].filter(Boolean).join(' · ')) return plan
     if (item.note && item.note !== option.subtitle) return plan
   }
-  const types = new Set(choices.flatMap((block) => block.options.map((row) => row.transportMode)))
-  const mode =
-    types.size === 1 && types.has('flight')
-      ? 'flight'
-      : types.size === 1 && types.has('train')
-        ? 'train'
-        : 'transport'
   const blocks = [...choices, ...source.blocks.filter((b) => b.type === 'budget' || b.type === 'text')]
-  return { page: { ...source, blocks }, mode }
+  return { page: { ...source, blocks }, tickets: true }
 }

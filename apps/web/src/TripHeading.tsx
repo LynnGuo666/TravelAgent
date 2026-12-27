@@ -90,27 +90,22 @@ export function TripHeading({ page, demo, comparing, onCompare }: HeadingProps) 
   )
 }
 
-export function Waiting({ task, tickets = false }: { task: Task | null; tickets?: boolean }) {
+export function Waiting({ task }: { task: Task | null }) {
   const active = task && !isTerminal(task.status)
   const title = {
-    queued: tickets ? '查票请求已收到' : '已收到你的旅行想法',
-    running: tickets ? '正在查询班次和票价' : '正在规划你的旅行',
+    queued: '已收到你的消息',
+    running: '正在为你查询',
     needs_input: '再告诉我一点细节',
-    completed: tickets ? '暂无查票结果' : '还没有生成行程',
-    cancelled: tickets ? '查询已停止' : '已停止本次规划',
-    failed: tickets ? '暂时没能查到班次' : '暂时没能生成行程',
+    completed: '暂无结果',
+    cancelled: '已停止',
+    failed: '暂时没能完成',
   }
   return (
     <div className="waiting" role="status">
       <div className="waiting-view">
         {active && <Spinner />}
-        <h1>{task ? title[task.status] : '等待规划'}</h1>
-        <p>
-          {task?.error ||
-            task?.reply ||
-            task?.progress ||
-            (tickets ? '班次将在这里呈现。' : '行程内容将在这里呈现。')}
-        </p>
+        <h1>{task ? title[task.status] : '等待回复'}</h1>
+        <p>{task?.error || task?.reply || task?.progress || '结果将在这里呈现。'}</p>
         {active && <small>可稍后在「我的行程」查看。</small>}
       </div>
     </div>

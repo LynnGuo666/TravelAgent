@@ -205,13 +205,11 @@ export function Conversation({
           {busy && (
             <div className="progress-note" role="status">
               <Spinner />
-              {task?.progress || '正在规划'}
+              {task?.progress || '正在处理'}
             </div>
           )}
           {task?.status === 'failed' && <Notice>{task.error || '这次请求没有完成。'}</Notice>}
-          {task?.status === 'cancelled' && (
-            <p className="progress-note">{tickets ? '查询已停止。' : '已停止本次规划。'}</p>
-          )}
+          {task?.status === 'cancelled' && <p className="progress-note">已停止。</p>}
           {retry && !draft && aiConfigured && (
             <Button
               variant="bordered"
@@ -222,7 +220,7 @@ export function Conversation({
               onPress={() => void submit(retry)}
             >
               <RotateCcw size={15} />
-              {tickets ? '重新查询' : '重新规划'}
+              重试
             </Button>
           )}
           {page && !busy && (
@@ -243,7 +241,7 @@ export function Conversation({
         {outlineOnly ? (
           trip.demo && (
             <a className="button primary" href="/">
-              规划我的旅行 <ChevronRight size={16} />
+              新对话 <ChevronRight size={16} />
             </a>
           )
         ) : !aiConfigured && !busy ? (
@@ -262,13 +260,7 @@ export function Conversation({
               maxRows={6}
               classNames={{ inputWrapper: 'plain-editor' }}
               aria-label="给旅笺发消息"
-              placeholder={
-                task?.status === 'needs_input'
-                  ? '补充你的想法…'
-                  : tickets
-                    ? '换个时间，或指定席别、舱位…'
-                    : '想怎么调整？'
-              }
+              placeholder={task?.status === 'needs_input' ? '补充你的想法…' : '继续问，或说说想怎么调整…'}
               value={draft}
               maxLength={8000}
               isDisabled={pending}

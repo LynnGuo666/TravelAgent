@@ -61,10 +61,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
   const lastSubmission = useRef<{ body: string; key: string } | null>(null)
   const lock = useRef(false)
   const source = preview?.page ?? trip.page
-  const request = trip.messages.find((message) => message.role === 'user')?.content
-  const { mode, page } = useMemo(() => ticketView(source, request), [source, request])
-  const tickets = mode !== 'plan'
-  const createLabel = tickets ? '再次查票' : '新建行程'
+  const { tickets, page } = useMemo(() => ticketView(source), [source])
   const outlineOnly = trip.demo || Boolean(preview)
   const disabled = pending || busy
   const task = trip.task
@@ -204,9 +201,9 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
         </div>
         <nav aria-label="行程工具">
           <Appearance />
-          <a className="button" href={tickets ? '/?mode=' + mode : '/'} aria-label={createLabel}>
+          <a className="button" href="/" aria-label="新对话">
             <Plus size={18} />
-            <span>{createLabel}</span>
+            <span>新对话</span>
           </a>
           <Button
             variant="light"
@@ -261,7 +258,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
           onPress={() => setTab('plan')}
         >
           <BookOpen size={16} />
-          {tickets ? '班次' : '行程'}
+          {!page ? '结果' : tickets ? '班次' : '行程'}
         </Button>
       </nav>
       {(error || failure) && (
@@ -319,7 +316,11 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
               </Button>
             </div>
           )}
-          <section className="document" aria-label={tickets ? '查票结果' : '旅行方案'} ref={documentArea}>
+          <section
+            className="document"
+            aria-label={!page ? '处理进度' : tickets ? '查票结果' : '旅行方案'}
+            ref={documentArea}
+          >
             {page ? (
               <article>
                 <TripHeading
@@ -333,7 +334,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                 <TravelPage page={page} onAction={preview ? undefined : handleAction} disabled={disabled} />
               </article>
             ) : (
-              <Waiting task={task} tickets={tickets} />
+              <Waiting task={task} />
             )}
           </section>
 
@@ -343,7 +344,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                 <>
                   <span className="plan-state" role="status">
                     <Spinner />
-                    {task?.progress || '正在规划'}
+                    {task?.progress || '正在处理'}
                   </span>
                   <Button
                     variant="bordered"
@@ -353,7 +354,7 @@ function Desk({ id, api, trip, busy, config, refresh, publish, failure }: DeskPr
                     isDisabled={pending}
                     onPress={cancel}
                   >
-                    {tickets ? '停止查询' : '停止规划'}
+                    停止
                   </Button>
                 </>
               ) : preview ? (
