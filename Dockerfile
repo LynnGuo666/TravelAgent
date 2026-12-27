@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS manifests
+FROM node:24-alpine AS manifests
 WORKDIR /app
 RUN npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.23.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -33,15 +33,22 @@ FROM manifests AS dependencies
 RUN --mount=type=cache,target=/app/.cache/pnpm-store --mount=type=cache,target=/root/.cache/pnpm \
     pnpm --filter travel-agent --filter @travel/api... --filter @travel/worker... \
       --filter @travel/bot... --filter @travel/mcp... install --prod --prefer-offline --frozen-lockfile
+# Declarations and source maps are for development only. Remove them before
+# copying dependencies into the runtime layer.
+RUN find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' \) -delete
 
-FROM node:24-bookworm-slim
+FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=dependencies /app ./
 COPY packages ./packages
 COPY apps ./apps
 COPY --from=web /app/apps/web/dist ./apps/web/dist
-RUN mkdir -p /app/.data && chown node:node /app/.data
+# Archives unpacked with a restrictive umask must still work as the node user.
+RUN find /app -name node_modules -prune -o ! -type l -exec chmod a+rX {} + \
+    && mkdir -p /app/.data && chown node:node /app/.data
 USER node
+RUN node --import tsx --input-type=module -e "await import('./packages/config/src/index.ts')" \
+    && test -r apps/web/dist/index.html
 EXPOSE 4180
 CMD ["node","--import","tsx","apps/api/src/main.ts"]
