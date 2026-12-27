@@ -176,3 +176,19 @@ it('概况只显示统计、任务状态与更新时间，不渲染任务内容�
   expect(html).toContain('987')
   expect(html).not.toMatch(/private-trip|sensitive-id|href=/)
 })
+
+it('无飞猪密钥显示试用模式，允许查询与已联网可用分别说明', () => {
+  const source = { ...data.providers[1], id: 'flyai', label: '飞猪', credential: 'missing' as const }
+  const html = renderToStaticMarkup(
+    <Sources
+      data={{ ...data, providers: [source] }}
+      busy={false}
+      saving={false}
+      onDraft={vi.fn()}
+      onSave={vi.fn()}
+    />,
+  )
+  expect(html).toContain('试用模式')
+  expect(html).not.toContain('缺少凭据')
+  expect(html).toContain('联网自检')
+})

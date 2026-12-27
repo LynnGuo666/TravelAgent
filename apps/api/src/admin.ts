@@ -9,6 +9,7 @@ import {
   credentialIds,
   SourcePolicySchema,
 } from '@travel/domain'
+import { mapkitAvailable } from '@travel/providers'
 import { ServiceError, type Store } from '@travel/store'
 import { authentication } from './auth.js'
 import { body } from './body.js'
@@ -62,7 +63,12 @@ async function overview(store: Store, config: Settings): Promise<AdminOverview> 
     remote: gateway,
     canSaveCredentials: !gateway && config.vault.enabled,
     providers: sourceIds.map((id) => {
-      const [label, description] = names[id]
+      const [label, summary] = names[id]
+      let description = summary
+      if (!gateway && id === 'mapkit' && !mapkitAvailable())
+        description = '本机未安装地图助手，查询时会跳过。可在 macOS 上构建后启用。'
+      if (!gateway && id === 'duffel' && process.env.TRAVEL_ENABLE_DUFFEL !== '1')
+        description = '服务端已关闭付费查询。仅打开此开关或保存密钥都不会产生调用。'
       const keySupported = Object.hasOwn(envNames, id)
       const credential = gateway
         ? 'remote'

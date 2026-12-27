@@ -13,3 +13,6 @@ export interface ProviderOptions {
 }
 
 export declare function createProviders(options?: ProviderOptions): Tool[]
+
+/** Whether the optional native helper can be executed. Does not call the map service. */
+export declare function mapkitAvailable(): boolean

@@ -123,7 +123,7 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
         {data.remote ? (
           <p>数据源、查询顺序和凭据由远程网关管理，请在网关端调整。</p>
         ) : (
-          <p>开关控制后续查询。开启的数据源仍需满足凭据和服务可用性要求。</p>
+          <p>开关决定后续任务允许使用哪些来源。实际可用性请通过联网自检确认。</p>
         )}
         {!data.remote && !data.canSaveCredentials && (
           <Notice>请先在服务端设置 TRAVEL_CREDENTIAL_KEY，才能在此更新凭据。</Notice>
@@ -131,13 +131,14 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
         <ul className="admin-providers">
           {data.providers.map((provider) => {
             const { id, label, description, credential, keySupported } = provider
+            const trial = id === 'flyai' && credential === 'missing'
             const enabled = data.remote ? provider.enabled : !policy.disabled.includes(id)
             return (
               <li key={id}>
                 <div>
                   <strong>{label}</strong>
-                  <span className={credential === 'missing' ? 'admin-warning' : ''}>
-                    {credentials[credential]}
+                  <span className={credential === 'missing' && !trial ? 'admin-warning' : ''}>
+                    {trial ? '试用模式' : credentials[credential]}
                   </span>
                   <p>{description}</p>
                 </div>
@@ -173,7 +174,7 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
                     disabled={busy}
                     onClick={() => change(toggleSource(policy, id))}
                   >
-                    {enabled ? '已开启' : '已关闭'}
+                    {enabled ? '允许' : '停用'}
                     <span />
                   </button>
                 )}

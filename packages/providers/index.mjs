@@ -3,6 +3,8 @@ import { resolvePolicy } from './server/source-policy.mjs';
 import { withSignal } from './server/providers/http-client.mjs';
 import { parseMcpResponse } from './server/mcp-response.mjs';
 
+export { mapkitAvailable } from './server/providers/mapkit.mjs';
+
 async function callGateway(url, name, args, signal, token) {
   const response = await fetch(url, {
     method: 'POST', signal, redirect: 'error',

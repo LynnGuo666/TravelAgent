@@ -13,6 +13,8 @@ const tasks: Record<TaskStatus, string> = {
   needs_input: '等待补充',
 }
 const toolNames: Record<string, string> = {
+  travel_trip_discover: 'Trip.com 工具发现',
+  travel_trip_search: 'Trip.com 查询',
   travel_search_transport: '车次与航班',
   travel_search_stays: '住宿报价',
   travel_search_attractions: '景点门票',
@@ -50,7 +52,7 @@ export function Overview({ data }: { data: AdminOverview }) {
             <Activity size={19} />
             本月工具调用 <small>{period}</small>
           </h2>
-          <p>按北京时间统计。一次工具调用可能查询多个数据源，供应商计费以各自账单为准。</p>
+          <p>按北京时间统计，包含联网自检。一次调用可能查询多个来源，计费以供应商账单为准。</p>
           {!usage.length ? (
             <p className="admin-empty">本月还没有调用记录</p>
           ) : (
