@@ -1,9 +1,9 @@
-import { FlightSegmentSchema, OptionSchema, PointSchema, type FlightSegment, type Option, type Point, type Quote } from '@travel/domain'
+import { FlightSegmentSchema, maxTransportOptions, OptionSchema, PointSchema, type FlightSegment, type Option, type Point, type Quote } from '@travel/domain'
 import { withinWindow } from './matching-transport.js'
 
 type Row = Record<string, unknown>
 type Category = 'stay' | 'ticket' | 'transport' | 'place'
-export type Evidence = { kind: Category; option: Option; directFlight?: FlightSegment }
+export type Evidence = { kind: Category; option: Option; directFlight?: FlightSegment; seatClass?: string }
 type Transport = Pick<Option, 'transportMode' | 'transportLeg'>
 type Entry = Evidence & {
   ref: string
@@ -24,8 +24,8 @@ export function short(value: unknown, length = 300): string {
     .trim().slice(0, length) : ''
 }
 
-function rows(value: unknown): Row[] {
-  return Array.isArray(value) ? value.slice(0, 150).filter(isRow) : []
+function rows(value: unknown, limit = 150): Row[] {
+  return Array.isArray(value) ? value.slice(0, limit).filter(isRow) : []
 }
 
 function stringList(value: unknown, count = 5) {
@@ -51,6 +51,7 @@ function amount(value: unknown) {
 }
 
 function point(row: Row, name: string, parent: Row): Point | undefined {
+  if (typeof row.lat !== 'number' || typeof row.lng !== 'number') return
   const parsed = PointSchema.safeParse({
     name,
     lat: row.lat,
@@ -218,7 +219,8 @@ function asEvidence(
   if (!parsed.success || (transport && !withinWindow(parsed.data, args, field.startsWith('return')))) return
   const direct = row.stops === 0 && segments?.length === 1 && segments[0]?.flightNumber === title &&
     segments[0].origin === row.origin && segments[0].destination === row.destination ? segments[0] : undefined
-  return { kind, option: parsed.data, ...(direct && { directFlight: direct }) }
+  return { kind, option: parsed.data, ...(direct && { directFlight: direct }),
+    ...(transport?.transportMode === 'train' && { seatClass: short(row.seatClass, 24) }) }
 }
 
 function view({ ref, option, kind, alternateSeats }: Entry) {
@@ -355,7 +357,8 @@ export class EvidenceBook {
   }
 
   groupFor(ref: string) {
-    return this.groups.find(group => group.entries.some(entry => entry.ref === ref))
+    const service = ref.replace(/\.s\d+$/, '')
+    return this.groups.find(group => group.entries.some(entry => entry.ref === service))
   }
 
   flightGroups() {
@@ -375,6 +378,7 @@ export class EvidenceBook {
     const observedAt = typeof output.queriedAt === 'string' && Number.isFinite(Date.parse(output.queriedAt))
       ? new Date(output.queriedAt).toISOString() : new Date().toISOString()
     const groups: { field: string; entries: Entry[] }[] = []
+    const warnings = stringList(output.warnings)
     for (const [field, kind] of Object.entries(fields[tool]!)) {
       let transport: Transport | undefined
       if (kind === 'transport') {
@@ -385,7 +389,11 @@ export class EvidenceBook {
         transport = { transportMode, transportLeg: transportLeg(field, args, output) }
       }
       const entries: Entry[] = []
-      for (const row of rows(output[field])) {
+      const offers = output[field]
+      if (transport && Array.isArray(offers) && offers.length > maxTransportOptions) {
+        warnings.unshift(field + ' 超过单组上限，仅保留前 ' + maxTransportOptions + ' 条。请缩小查询时段并注明缺口。')
+      }
+      for (const row of rows(offers, transport ? maxTransportOptions : undefined)) {
         const evidence = asEvidence(kind, field, row, output, args, observedAt, transport)
         if (!evidence) continue
         const ref = search.id + '.' + (search.entries.length + 1)
@@ -423,7 +431,7 @@ export class EvidenceBook {
     return {
       ok: true, queryId: search.id, count: search.entries.length,
       observedAt: modelTime(observedAt),
-      warnings: stringList(output.warnings), provider: short(output.provider) || undefined,
+      warnings, provider: short(output.provider) || undefined,
       address: short(output.address) || undefined, fallbackFrom: short(output.fallbackFrom) || undefined,
       sources: isRow(output.providerStatus) ? Object.entries(output.providerStatus)
         // Transport reports all adapters, even those unrelated to this query.
@@ -446,9 +454,9 @@ export class EvidenceBook {
   review(queryId: string, keyword = '', offset = 0) {
     const result = this.searches.get(queryId)
     if (!result) return { ok: false, reason: '未知 queryId，请使用本轮查询结果中的 queryId。' }
-    const entries = result.entries.map(view)
-      .filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()))
-    const items = entries.slice(offset, offset + 12)
+    const term = keyword.toLowerCase()
+    const entries = term ? result.entries.filter(item => JSON.stringify(view(item)).toLowerCase().includes(term)) : result.entries
+    const items = entries.slice(offset, offset + 12).map(view)
     for (const item of items.slice(0, 2)) this.reviewed.add(item.ref)
     return { ok: true, queryId, tool: result.tool, count: entries.length, items }
   }

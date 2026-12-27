@@ -63,7 +63,7 @@ export function withinWindow(option: Option, query: EvidenceGroup['query'], retu
 
 /** A reference selects one direction of one search. The model ranks options,
  *  the page retains all matches, including rows omitted from the model sample. */
-export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked: Option[], prior: Option[] = [], selectedId?: string) {
+export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked: Option[], prior: Option[] = [], selectedId?: string, seatClass?: string) {
   const options: Option[] = []
   const used = new Set(ranked.map(o => o.id))
   const previous = new Map(prior.map(o => [itinerary(o), o.id]))
@@ -95,13 +95,22 @@ export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked:
   }
 
   for (const item of ranked) add(item, true)
-  const groups = new Set<EvidenceGroup>()
+  // A seat reference is one fare on a departure. If the model only referenced
+  // alternate seats, expand those classes instead of replacing them with the
+  // cheapest fare on every train. A specific request also covers default seats.
+  const groups = new Map<EvidenceGroup, Set<string>>()
   const pairs = new Map<string, Pair>()
   for (const [index, item] of refs.entries()) {
     if (item.ref) {
       const group = book.groupFor(item.ref)
       // A legacy result with no city pair may mix opposite directions.
-      if (group && book.get(item.ref)?.option.transportLeg) groups.add(group)
+      const evidence = book.get(item.ref)
+      if (group && evidence?.option.transportLeg) {
+        const seats = groups.get(group) ?? new Set<string>()
+        seats.add(evidence.option.transportMode === 'train'
+          ? seatClass || (item.ref.includes('.s') && evidence.seatClass) || '' : '')
+        groups.set(group, seats)
+      }
     } else if (item.separateRefs) {
       const [first, second] = item.separateRefs.map(r => book.groupFor(r))
       if (!first || !second) continue
@@ -113,8 +122,13 @@ export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked:
       pairs.set(key, pair)
     }
   }
-  for (const group of groups) {
-    for (const { option } of group.entries) add(option)
+  for (const [group, seats] of groups) {
+    for (const entry of group.entries) {
+      if (seats.has('') || (entry.seatClass && seats.has(entry.seatClass))) add(entry.option)
+      if (!seats.has('')) for (const seat of entry.alternateSeats ?? []) {
+        if (seats.has(seat.name)) add(book.get(seat.ref)!.option)
+      }
+    }
     // Only join additional legs when the agent searched for a connecting
     // route on the same airline, date and city pair. Never infer a hub.
     const { airlineCode, flightMode, startDate } = group.query

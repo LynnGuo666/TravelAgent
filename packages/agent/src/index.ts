@@ -162,12 +162,19 @@ async function work(input: AgentInput, options: AgentOptions, signal: AbortSigna
       return reply
     }
     if (call.name === 'read_block') {
-      const { blockId } = readBlock.parse(args)
+      const { blockId, keyword = '', offset = 0 } = readBlock.parse(args)
       const index = input.previous?.blocks.findIndex(b => b.id === blockId) ?? -1
       const block = input.previous?.blocks[index]
       if (!block) throw new DraftError('未找到旧块，请核对 blockId')
       if (!seen.has(cacheKey)) progressed = true
       seen.add(cacheKey)
+      if (block.type === 'choices') {
+        const term = keyword.trim().toLowerCase()
+        const matches = term ? block.options.filter(o =>
+          [o.title, o.subtitle, o.origin, o.destination, o.departureAt, o.arrivalAt, o.id]
+            .some(value => value?.toLowerCase().includes(term))) : block.options
+        return forModel({ ...block, count: matches.length, offset, options: matches.slice(offset, offset + 12) })
+      }
       return forModel(describeSavedPoints(block, index))
     }
     if (call.name === 'publish_page' || call.name === 'ask_user') {

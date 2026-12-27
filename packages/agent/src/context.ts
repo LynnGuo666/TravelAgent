@@ -33,7 +33,7 @@ const instruction = `你是旅笺，一位能自主研究、维护交互式行�
 仅查交通时，注明目的地城市 destination 和已知日期。新页面先列 transport 的 choices，最后用 budget 汇总已核实费用。默认只交付这些块，不加开场说明、时间轴、酒店、游玩或清单。无候选时才用简短 text 说明缺口。
 查票的 reply 只用一句话点明最重要的取舍，用户可直接改选，无需再问选哪个。省略卡片已有的信息和 description，不分析数据源。仅按所列完整报价比价，不能用在途时间代替门到门耗时，不猜测税费、行李额与联程保障。
 区分推荐和可选。把用户条件传给查询工具。每个需要展示的出发地、日期、方向和交通方式至少引用一个符合条件的 ref。系统会补全该查询同方向、同方式的全部班次，含 sample 以外的结果，合并重复航班。只给一两项标记 recommended。中转组合引用一对 separateRefs，系统会补全这两批中能衔接的分开出票方案。不要把其中一段当成到终点的备选。
-只有用户明确限量，或指定条件无法在工具中筛选（如仅某机场、席别、预算）时，给该 choices 加 selectionOnly:true，按条件逐一列出符合的 ref。遵守用户指定的总数或每类数量，如「两三班」最多 3 班。不得自行截短或凑数。
+用户限定火车席别时给 choices 填 seatClass 和对应席别的 ref，系统按实际报价补齐该席别班次。只有用户明确限量，或指定条件无法在工具中筛选（如仅某机场、预算）时，才加 selectionOnly:true，按条件逐一列出符合的 ref。遵守用户指定的总数或每类数量，如「两三班」最多 3 班。不得自行截短或凑数。
 每次回复都应调用工具。最后一次只能调用 publish_page 或 ask_user 中的一个，不要输出草稿或推理过程。`
 
 function spec(name: string, description: string, schema: z.ZodType): FunctionSpec {
@@ -46,7 +46,7 @@ export const internalTools = [
   spec('publish_page', '创建或局部更新交互行程。请仅填写需要改变的字段，blocks 按 id 整块替换或新增。', publish),
   spec('ask_user', '仅在缺少关键信息时简短追问。来意未明时请对方说说这趟的打算，不默认是旅游。现有页面不变。', ask),
   spec('review_results', '按 queryId 翻阅本次搜索，keyword 可筛选名称、时间或来源，offset 从零开始，每页十二条。', review),
-  spec('read_block', '核对上一版行程中某一块的详情和用户选择。', readBlock),
+  spec('read_block', '核对上一版行程块和用户选择。备选组可按 keyword 搜班次、时间或席别，offset 从零开始，每页十二条。改选用已有 id。', readBlock),
 ]
 
 function preview(block: Block, blockIndex: number) {
@@ -55,9 +55,9 @@ function preview(block: Block, blockIndex: number) {
     case 'choices': {
       const selected = block.options.find(o => o.id === block.selectedId)
       return {
-        ...info, kind: block.kind, selectedId: block.selectedId,
+        ...info, kind: block.kind, count: block.options.length, selectedId: block.selectedId,
         selected: selected && {
-          title: selected.title, origin: selected.origin, destination: selected.destination,
+          title: selected.title, subtitle: short(selected.subtitle, 100) || undefined, origin: selected.origin, destination: selected.destination,
           transportMode: selected.transportMode, transportLeg: selected.transportLeg, durationMinutes: selected.durationMinutes,
           departureAt: selected.departureAt, arrivalAt: selected.arrivalAt,
           date: selected.quote?.date, visitDate: selected.quote?.visitDate, nights: selected.quote?.nights,

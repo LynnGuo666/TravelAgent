@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
+import { maxTransportOptions, validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
 import { cityName, type EvidenceBook } from './evidence.js'
 import { InvalidConnection, matchingTransport, separateOption } from './matching-transport.js'
@@ -39,6 +39,7 @@ const block = z.discriminatedUnion('type', [
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
+    seatClass: z.string().trim().min(1).max(24).describe('仅限指定火车席别时填写，须与引用的实际席别一致，例如一等座。系统补齐该席别可选班次。').optional(),
     selectionOnly: z.boolean().describe('仅当用户明确要求限量，或存在工具无法过滤的额外条件时设为 true。否则系统补齐同一查询方向全部交通结果。').optional(),
     options: z.array(option).min(1).max(100)
       .describe('交通默认给每个出发地、方向和所需方式至少一个 ref，系统补齐该批匹配项。标记推荐即可。去返程分组。'),
@@ -92,11 +93,12 @@ function clearLegacyQuantity(block: Block, travellersChanged: boolean): Block {
 export const ask = z.strictObject({
   question: text.max(1000).describe('一句口语化的开放问题。不预设出行目的，不列选项或示例，不复述已知信息，问完即止。'),
 })
-export const review = z.strictObject({
-  queryId: z.string().regex(/^q\d+$/), keyword: z.string().max(100).optional(),
-  offset: z.number().int().min(0).max(1000).optional(),
-})
-export const readBlock = z.strictObject({ blockId: id })
+const paging = {
+  keyword: z.string().max(100).optional(),
+  offset: z.number().int().min(0).max(maxTransportOptions * 4).optional(),
+}
+export const review = z.strictObject({ queryId: z.string().regex(/^q\d+$/), ...paging })
+export const readBlock = z.strictObject({ blockId: id, ...paging })
 
 /** Validation errors are returned only to the model. Never echo third-party payloads here. */
 export class DraftError extends Error {
@@ -194,11 +196,17 @@ function materialise(
         throw new DraftError('分开出票的中转航段不能单独当作全程备选，请只保留 separateRefs', 'invalid_connection')
       }
       const ranked = input.options.map(item => resolveOption(item, input.kind, book, now))
+      const { selectionOnly, seatClass, ...block } = input
+      if (seatClass && (input.kind !== 'transport' || !ranked.some(o => o.transportMode === 'train') ||
+        input.options.some((item, i) => ranked[i]?.transportMode === 'train' &&
+          (!item.ref || book.get(item.ref)?.seatClass !== seatClass)))) {
+        throw new DraftError('seatClass 必须与火车报价席别一致，请核对 ref 或 alternateSeats。', 'invalid_ref')
+      }
       const prior = previous?.type === 'choices' ? previous.selectedId : undefined
       let options = ranked
-      if (input.kind === 'transport' && !input.selectionOnly) {
+      if (input.kind === 'transport' && !selectionOnly) {
         try {
-          options = matchingTransport(book, input.options, ranked, previous?.type === 'choices' ? previous.options : [], input.selectedId ?? prior)
+          options = matchingTransport(book, input.options, ranked, previous?.type === 'choices' ? previous.options : [], input.selectedId ?? prior, seatClass)
         } catch (error) {
           if (error instanceof InvalidConnection) throw new DraftError(error.message, 'invalid_connection')
           throw error
@@ -209,7 +217,6 @@ function materialise(
         ?? options.find(item => item.recommended)?.id
         ?? options[0]!.id
       if (!options.some(o => o.id === selectedId)) throw new DraftError(input.id + ' 的 selectedId 必须是该组的选项 id')
-      const { selectionOnly: _scope, ...block } = input
       return { ...block, options, selectedId }
     }
     default:
@@ -326,6 +333,10 @@ function checkDates(page: Page, edited: Set<string>) {
       if (edited.has(b.id) && b.date && page.endDate && b.date < page.endDate) checkDayOrder(b)
     }
     if (b.type !== 'choices') continue
+    const directions = new Set<string>()
+    if (b.kind === 'transport') for (const { transportLeg } of b.options) {
+      if (transportLeg) directions.add(JSON.stringify([transportLeg.originCity, transportLeg.destinationCity]))
+    }
     for (const o of b.options) {
       const q = o.quote
       const departure = o.departureAt?.slice(0, 10)
@@ -352,7 +363,7 @@ function checkDates(page: Page, edited: Set<string>) {
         if (o.transportLeg && q?.date === departure) {
           const { originCity, destinationCity } = o.transportLeg
           reserve(b.id, JSON.stringify(['transport-cities', departure, originCity, destinationCity]))
-          if (b.options.some(other => oppositeLegs(o, other))) {
+          if (directions.has(JSON.stringify([destinationCity, originCity]))) {
             throw new DraftError(b.id + ' 同时包含去程和返程，请分成两个 choices 分别选择和计费', 'mixed_directions')
           }
         }
