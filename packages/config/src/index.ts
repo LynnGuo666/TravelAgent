@@ -1,4 +1,6 @@
 import path from 'node:path'
+import { credentialVault } from './credentials.js'
+export { credentialVault }
 
 export const root = path.resolve(import.meta.dirname, '../../..')
 export const localHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
@@ -33,12 +35,26 @@ export function settings(env: NodeJS.ProcessEnv = process.env) {
   if (localSessions && (!localHosts.has(host) || !localHosts.has(base.hostname))) {
     throw new Error('独立的本机浏览器会话只能在回环地址使用。')
   }
+  const adminKey = env.TRAVEL_ADMIN_PASSWORD?.trim() || undefined
+  if (
+    adminKey &&
+    (Buffer.byteLength(adminKey) < 16 || [apiKey, env.TRAVEL_WEB_PASSWORD?.trim()].includes(adminKey))
+  ) {
+    throw new Error('TRAVEL_ADMIN_PASSWORD 须独立设置且至少 16 字节。')
+  }
+  const credentialKey = env.TRAVEL_CREDENTIAL_KEY?.trim()
+  if (credentialKey && [apiKey, adminKey, env.TRAVEL_WEB_PASSWORD?.trim()].includes(credentialKey)) {
+    throw new Error('TRAVEL_CREDENTIAL_KEY 不能复用登录口令或服务密钥。')
+  }
+  const vault = credentialVault(credentialKey)
   const data = env.TRAVEL_DATABASE_URL || path.join(root, '.data/travel.sqlite')
   return {
     host,
     port,
     base: base.origin,
     apiKey,
+    adminKey,
+    vault,
     webKey: env.TRAVEL_WEB_PASSWORD || (localSessions ? undefined : apiKey),
     database: /^postgres(ql)?:\/\//.test(data) || data === ':memory:' ? data : path.resolve(root, data),
     concurrency: int(env.TRAVEL_CONCURRENCY, 2, 12),

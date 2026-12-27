@@ -34,3 +34,24 @@ it('本机可同时提供私有服务认证和隔离浏览器会话，对外监�
     settings({ ...opts, TRAVEL_HOST: '0.0.0.0', TRAVEL_PUBLIC_URL: 'https://travel.test' }),
   ).toThrow()
 })
+
+it('管理口令与供应商加密密钥须独立，未配置时不开放写入', () => {
+  const api = 'a'.repeat(64)
+  expect(() => settings({ TRAVEL_ADMIN_PASSWORD: 'short' })).toThrow()
+  expect(() => settings({ TRAVEL_ADMIN_PASSWORD: api, TRAVEL_API_KEY: api })).toThrow()
+  expect(() => settings({ TRAVEL_CREDENTIAL_KEY: api, TRAVEL_WEB_PASSWORD: api })).toThrow()
+  expect(() => settings({ TRAVEL_CREDENTIAL_KEY: 'short' })).toThrow()
+  expect(settings({}).vault.enabled).toBe(false)
+  expect(() => settings({}).vault.seal({ dida: 'private' })).toThrow()
+})
+it('供应商密钥保存可跨重启读回，错误配置不得静默回退', () => {
+  const env = { TRAVEL_CREDENTIAL_KEY: '12'.repeat(32) }
+  const { vault } = settings(env)
+  const credentials = { dida: 'sensitive-provider-key' }
+  const saved = vault.seal(credentials)
+  expect(saved).not.toContain(credentials.dida)
+  expect(saved).not.toBe(vault.seal(credentials))
+  expect(settings(env).vault.open(saved)).toEqual(credentials)
+  expect(vault.open(vault.seal({}))).toEqual({})
+  expect(() => settings({ TRAVEL_CREDENTIAL_KEY: '34'.repeat(32) }).vault.open(saved)).toThrow(/无法读取/)
+})
