@@ -1,4 +1,4 @@
-import type { Block, Option } from '@travel/domain'
+import { maxTransportOptions, type Block, type Option } from '@travel/domain'
 
 import { historicalQuote } from './quotes.js'
 import { transportInfo } from './transport.js'
@@ -113,10 +113,11 @@ export function group(
 
   // Do not split a group into independent sets: that would make alternatives additive.
   let visible = [...options.values()]
-  if (visible.length > 100) {
-    warnings.add('候选超过 100 条，优先保留已选和推荐项')
+  const limit = kind === 'transport' ? maxTransportOptions : 100
+  if (visible.length > limit) {
+    warnings.add('候选超过 ' + limit + ' 条，优先保留已选和推荐项')
     const weight = (item: Option) => item.id === selectedId ? 2 : Number(item.recommended)
-    visible = visible.sort((a, b) => weight(b) - weight(a)).slice(0, 100)
+    visible = visible.sort((a, b) => weight(b) - weight(a)).slice(0, limit)
   }
   return { type: 'choices', kind, id, title, selectedId, options: visible } satisfies Group
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateBudget, PageSchema } from '@travel/domain'
+import { calculateBudget, maxTransportOptions, PageSchema } from '@travel/domain'
 
 import { convertLegacyTrip, LegacyInputError } from '../src/index.js'
 import { fixture } from './fixture.js'
@@ -150,11 +150,21 @@ describe('交通与选择', () => {
     expect(groups.every(g => g.options.every(o => o.quote?.amount === null))).toBe(true)
   })
 
-  it('候选超过页面限制也保留选择', () => {
-    const offers = Array.from({ length: 120 }, (_, i) => ({ id: String(i), title: '车次 ' + i }))
-    const [group] = choices({ segments: [{ ...leg, offers, chosen_id: '119' }], decisions: [] })
-    expect(group.options).toHaveLength(100)
-    expect(group.options[0].id).toBe(group.selectedId)
+  it('整日班次保留原顺序及末班选择，不截断为前一百班', () => {
+    const offers = Array.from({ length: 360 }, (_, i) => ({ id: String(i), title: '车次 ' + i }))
+    const [group] = choices({ segments: [{ ...leg, offers, chosen_id: '359' }], decisions: [] })
+    expect(group.options.map(o => o.id)).toEqual(offers.map(o => o.id))
+    expect(group.selectedId).toBe('359')
+  })
+
+  it('交通与住宿各自超限时仍优先保留选择', () => {
+    const offers = Array.from({ length: maxTransportOptions + 1 }, (_, i) => ({ id: String(i), title: '车次 ' + i }))
+    const hotels = Array.from({ length: 101 }, (_, i) => ({ id: 'h' + i, name: '住处 ' + i, selected: i === 100 }))
+    const [group, stay] = choices({ segments: [{ ...leg, offers, chosen_id: String(maxTransportOptions) }], hotels, decisions: [] })
+    expect(group.options).toHaveLength(maxTransportOptions)
+    expect(group.options[0].id).toBe(String(maxTransportOptions))
+    expect(stay.options).toHaveLength(100)
+    expect(stay.options[0].id).toBe('h100')
   })
 
   it('为无标识的酒店生成稳定编号，避免与已有酒店冲突', () => {
