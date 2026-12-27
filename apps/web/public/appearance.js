@@ -21,7 +21,7 @@
     root.dataset.appearance = mode
     root.dataset.theme = dark ? 'dark' : 'light'
     root.style.colorScheme = root.dataset.theme
-    meta.content = dark ? '#101b19' : '#f9f8f4'
+    meta.content = dark ? '#000000' : '#ffffff'
     document.dispatchEvent(new Event('travel:appearance-changed'))
   }
   document.addEventListener('travel:set-appearance', (event) => {

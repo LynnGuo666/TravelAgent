@@ -248,7 +248,7 @@ export function Home({ config }: { config: Config }) {
           <span>
             {tickets ? '走' : '哪里'}
             <svg aria-hidden="true" viewBox="0 0 118 12" fill="none">
-              <path d="M2 10Q56 -1 116 6Q60 4 2 12Z" fill="#de743f" />
+              <path d="M2 10Q56 -1 116 6Q60 4 2 12Z" fill="var(--primary)" />
             </svg>
           </span>
           ？

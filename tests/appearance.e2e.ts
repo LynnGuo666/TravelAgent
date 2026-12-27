@@ -13,9 +13,14 @@ async function theme(page: Page, value: 'light' | 'dark') {
   const root = page.locator('html')
   await expect(root).toHaveAttribute('data-theme', value)
   await expect(root).toHaveCSS('color-scheme', value)
-  await expect(root).toHaveCSS(
+  await expect(root).toHaveCSS('background-color', value === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    'content',
+    value === 'dark' ? '#000000' : '#ffffff',
+  )
+  await expect(page.locator('button:is(.primary, .bg-primary)').first()).toHaveCSS(
     'background-color',
-    value === 'dark' ? 'rgb(16, 27, 25)' : 'rgb(249, 248, 244)',
+    'rgb(0, 111, 238)',
   )
 }
 
