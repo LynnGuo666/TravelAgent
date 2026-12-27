@@ -113,17 +113,23 @@ export function normalizeRailTransfers(rows) {
       warnings.push('中转行程时刻冲突，请核实');
     }
     const priced = segments.every(segment => segment.selectedSeat);
-    return [{ id: `rail12306-transfer-${item.start_date}-${item.first_train_no || index}-${item.second_train_no || index}`,
+    // One train pair may be offered at more than one interchange.
+    const via = segments.slice(1).map((next, i) => [segments[i].destination, next.origin].join('/')).join('-');
+    return [{ id: `rail12306-transfer-${item.start_date}-${item.first_train_no || index}-${item.second_train_no || index}-${via}`,
       provider: '12306 MCP（社区）', trainNumber: segments.map(segment => segment.trainNumber).join(' → '),
       departureAt: segments[0].departureAt, arrivalAt: segments.at(-1).arrivalAt,
       origin: segments[0].origin, destination: segments.at(-1).destination, stops: segments.length - 1,
       totalPrice: priced ? segments.reduce((sum, segment) => sum + segment.selectedSeat.price, 0) : null,
       currency: priced ? 'CNY' : null, seatClass: priced ? segments.map(segment => segment.selectedSeat.name).join(' / ') : null,
       seatsAvailable: priced && segments.every(segment => Number.isFinite(segment.selectedSeat.count)) ? Math.min(...segments.map(segment => segment.selectedSeat.count)) : null,
-      seatAvailability: priced ? segments.map(segment => segment.selectedSeat.availability).join(' / ') : '部分航段无可售席别',
-      trainSegments: segments, transfer: { station: item.middle_station_name || null, sameStation: item.same_station === true,
-        waitTime: item.wait_time || null }, trainFlags: [...new Set(segments.flatMap(segment => segment.flags))],
-      priceBasis: priced ? '各段可售席别票价之和 · 预订前以 12306 为准' : '部分航段无可售席别', priceComplete: priced && !warnings.length, warnings }];
+      seatAvailability: priced ? segments.map(segment => segment.selectedSeat.availability).join(' / ') : '部分车程无可售席别',
+      trainSegments: segments, transfer: {
+        station: item.middle_station_name || null, waitTime: item.wait_time ?? null,
+        // Missing flags do not establish a change of station or train.
+        sameStation: typeof item.same_station === 'boolean' ? item.same_station : null,
+        sameTrain: typeof item.same_train === 'boolean' ? item.same_train : null,
+      }, trainFlags: [...new Set(segments.flatMap(segment => segment.flags))],
+      priceBasis: priced ? '各段可售席别票价之和 · 预订前以 12306 为准' : '部分车程无可售席别', priceComplete: priced && !warnings.length, warnings }];
   }) : [];
 }
 

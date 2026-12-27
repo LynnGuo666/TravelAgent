@@ -68,6 +68,7 @@ test('normalizeRailTransfers 把两段票合成一个中转方案', () => {
     second_train_no: 'G2',
     middle_station_name: '武汉',
     same_station: true,
+    same_train: false,
     wait_time: '01:10',
     ticketList: [
       row({ prices: [{ price: '1000.5', seat_name: '二等座', num: '9' }, { price: '1600', seat_name: '一等座', num: '3' }] }),
@@ -84,7 +85,18 @@ test('normalizeRailTransfers 把两段票合成一个中转方案', () => {
   assert.equal(offer.seatsAvailable, 7); // 每段都有具体票数时取最小值
   assert.equal(offer.transfer.station, '武汉');
   assert.equal(offer.transfer.sameStation, true);
+  assert.equal(offer.transfer.sameTrain, false);
+  assert.equal(offer.transfer.waitTime, '01:10');
   assert.equal(offer.priceComplete, true);
+});
+
+test('同车分段的不同分票站不应被整日排序合并', () => {
+  const options = normalizeRailTransfers(['衡阳东', '长沙南'].map(station => ({
+    start_date: '2026-10-26', first_train_no: 'G1', second_train_no: 'G1', same_train: true,
+    ticketList: [row({ to_station: station }), row({ from_station: station, start_time: '12:32', arrive_time: '17:00' })],
+  })));
+  assert.equal(orderOffers(options).length, 2);
+  assert.equal(options[0].transfer.sameTrain, true);
 });
 
 test('normalizeRailTransfers 任一段无票时整单价格置空', () => {
@@ -99,7 +111,9 @@ test('normalizeRailTransfers 任一段无票时整单价格置空', () => {
   assert.equal(offer.totalPrice, null);
   assert.equal(offer.currency, null);
   assert.equal(offer.priceComplete, false);
-  assert.equal(offer.seatAvailability, '部分航段无可售席别');
+  assert.equal(offer.seatAvailability, '部分车程无可售席别');
+  assert.equal(offer.transfer.sameStation, null);
+  assert.equal(offer.transfer.sameTrain, null);
 });
 
 test('normalizeRailTransfers 丢弃不足两段的输入', () => {
