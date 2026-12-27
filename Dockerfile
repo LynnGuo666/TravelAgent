@@ -28,8 +28,11 @@ COPY apps/web ./apps/web
 RUN pnpm --filter @travel/web build
 
 FROM manifests AS dependencies
+# The browser receives the compiled assets. Server processes only need their
+# own dependencies and the root TypeScript loader.
 RUN --mount=type=cache,target=/app/.cache/pnpm-store --mount=type=cache,target=/root/.cache/pnpm \
-    pnpm install --prod --prefer-offline --frozen-lockfile
+    pnpm --filter travel-agent --filter @travel/api... --filter @travel/worker... \
+      --filter @travel/bot... --filter @travel/mcp... install --prod --prefer-offline --frozen-lockfile
 
 FROM node:24-bookworm-slim
 WORKDIR /app
