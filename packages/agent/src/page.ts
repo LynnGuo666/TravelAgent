@@ -15,7 +15,7 @@ const place = z.string().regex(/^(?:q\d+\.\d+(?:\.s\d+)?|p[1-9]\d{0,2}\.[1-9]\d{
 const shared = { id, title }
 const option = z.strictObject({
   id, ref: ref.optional(), title: title.optional(), subtitle: text.optional(),
-  description: text.describe('只补充影响选择的差异或推荐理由，如票种适用人群。卡片已有的信息不重复，无补充则省略。').optional(),
+  description: text.describe('只补充有据可查的差异，如票种适用人群。班次默认省略，不复述时刻、余量或卡片已有的信息。').optional(),
   recommended: z.boolean().optional(),
   estimate: z.strictObject({
     amount: z.number().min(0).max(1e9), currency: z.string().regex(/^[A-Z]{3}$/),
