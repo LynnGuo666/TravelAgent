@@ -43,9 +43,11 @@ function preview(block: Block, blockIndex: number) {
         selected: selected && {
           title: selected.title, origin: selected.origin, destination: selected.destination,
           departureAt: selected.departureAt, arrivalAt: selected.arrivalAt,
-          date: selected.quote?.date, nights: selected.quote?.nights,
+          date: selected.quote?.date, visitDate: selected.quote?.visitDate, nights: selected.quote?.nights,
         },
-        options: block.options.slice(0, 12).map(item => ({ id: item.id, title: item.title, date: item.quote?.date })),
+        options: block.options.slice(0, 12).map(item => ({
+          id: item.id, title: item.title, date: item.quote?.date, visitDate: item.quote?.visitDate,
+        })),
       }
     }
     case 'timeline':

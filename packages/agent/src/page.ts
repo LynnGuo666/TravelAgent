@@ -218,7 +218,7 @@ function checkDates(page: Page) {
     for (const o of b.options) {
       const q = o.quote
       const departure = o.departureAt?.slice(0, 10)
-      if (outside(departure) || ((q?.status === 'quoted' || b.kind === 'stay') && outside(q?.date))) {
+      if (outside(departure) || outside(q?.visitDate) || ((q?.status === 'quoted' || b.kind === 'stay') && outside(q?.date))) {
         throw new DraftError(b.id + ' 中有旧日期的班次或报价，请按新日期重新查询并替换该块，或移除', 'stale_price')
       }
       if (b.kind === 'stay' && q?.date && q.nights) {
@@ -232,8 +232,8 @@ function checkDates(page: Page) {
         const route = o.origin && o.destination ? [o.origin, o.destination] : [o.title, o.departureAt]
         reserve(b.id, JSON.stringify(['transport', departure, ...route]))
       }
-      if (b.kind === 'ticket' && q?.evidenceId && q.date) {
-        reserve(b.id, JSON.stringify(['ticket', q.date, q.evidenceId]))
+      if (b.kind === 'ticket' && q?.evidenceId && (q.visitDate || q.date)) {
+        reserve(b.id, JSON.stringify(['ticket', q.visitDate || q.date, q.evidenceId]))
       }
     }
   }

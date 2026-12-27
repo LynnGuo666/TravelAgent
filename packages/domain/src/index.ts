@@ -26,6 +26,8 @@ export const QuoteSchema = z.object({
   basis: z.enum(['person', 'night', 'stay', 'group', 'ticket']),
   status: z.enum(['quoted', 'estimate', 'starting', 'unverified']),
   date: date.optional(),
+  // The day the traveller wants to visit can differ from an advertised starting price.
+  visitDate: date.optional(),
   nights: z.number().int().positive().max(365).optional(),
   note: note.optional(),
 })

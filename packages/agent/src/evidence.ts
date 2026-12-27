@@ -53,6 +53,17 @@ function point(row: Row, name: string, parent: Row): Point | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
+function ticketDate(row: Row, args: Row) {
+  const places = rows(args.places)
+  if (!places.length) return date(row.requestedDate)
+  const matches = places.filter(p => row.placeId != null ? p.id === row.placeId :
+    p.name === (row.requestedName || row.name) && (!row.requestedDate || row.requestedDate === p.visitDate))
+  if (matches.length !== 1) return
+  const day = date(matches[0]?.visitDate)
+  if (row.requestedDate != null && date(row.requestedDate) !== day) return
+  return day
+}
+
 function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observedAt: string, field: string): Quote {
   const source = short(row.provider || row.source || row.sourceId, 80)
   const currency = /^[A-Z]{3}$/.test(short(row.currency)) ? short(row.currency) : ''
@@ -60,8 +71,7 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
   const nights = kind === 'stay' && typeof rawNights === 'number' &&
     Number.isInteger(rawNights) && rawNights >= 1 && rawNights <= 365 ? rawNights : undefined
   const isTicket = kind === 'ticket'
-  const requested = isTicket ? date(rows(args.places)
-    .find(p => p.id === row.placeId || p.name === row.name)?.visitDate) || date(row.requestedDate)
+  const requested = isTicket ? ticketDate(row, args)
     : kind === 'stay' ? date(args.checkInDate)
     : field.startsWith('outbound') ? date(args.startDate) : date(args.returnDate)
   const pricedFor = isTicket ? date(row.priceDate)
@@ -70,7 +80,7 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
   const value = currency ? amount(isTicket ? row.price : row.totalPrice) : null
   const complete = value !== null && row.priceComplete === true && !!source && !!pricedFor &&
     !mismatch && (kind !== 'stay' || (nights && (!args.stayNights || nights === args.stayNights))) &&
-    (!isTicket || !!requested)
+    (!isTicket || (!!requested && rows(args.places).length > 0))
   const status = row.startingPrice === true ? 'starting' : complete ? 'quoted' : 'unverified'
   const evidenceId = [short(row.sourceId, 50) || source, short(row.id, 99)].filter(Boolean).join('/')
   const nightly = kind === 'stay' ? amount(row.nightlyPrice) : null
@@ -88,7 +98,8 @@ function quoteFor(kind: Exclude<Category, 'place'>, row: Row, args: Row, observe
     source: source || '来源待核实', observedAt,
     amount: kind === 'stay' && status !== 'quoted' ? null : value, currency: currency || 'XXX',
     basis: isTicket ? 'ticket' : kind === 'stay' ? 'stay' : 'person',
-    status, date: pricedFor, nights, evidenceId: evidenceId || undefined,
+    status, date: pricedFor, ...(isTicket && requested ? { visitDate: requested } : {}),
+    nights, evidenceId: evidenceId || undefined,
     note: note || undefined,
   }
 }
@@ -104,6 +115,7 @@ function asEvidence(kind: Category, field: string, row: Row, parent: Row, args: 
   const url = typeof row.bookingUrl === 'string' ? URL.parse(row.bookingUrl) : null
   const quote = kind === 'place' ? undefined : quoteFor(kind, row,
     { returnDate: parent.returnDate, ...args }, observedAt, field)
+  if (kind === 'ticket' && rows(args.places).length && !quote?.visitDate) return
   const tags: string[] = []
   if (kind === 'transport') {
     if (typeof row.durationMinutes === 'number' && row.durationMinutes > 0) tags.push(row.durationMinutes + ' 分钟')
@@ -129,7 +141,7 @@ function view({ ref, option, kind, alternateSeats }: Entry) {
     ...(coords && { lat: coords.lat, lng: coords.lng, coordinateSystem: coords.coordinateSystem }),
     ...(quote && {
       amount: quote.amount, currency: quote.currency, status: quote.status, basis: quote.basis,
-      nights: quote.nights, date: quote.date, source: quote.source,
+      nights: quote.nights, date: quote.date, visitDate: quote.visitDate, source: quote.source,
       note: short(quote.note, 130) || undefined,
     }),
   }
@@ -141,7 +153,7 @@ function brief({ ref, kind, option: o }: Entry) {
   return {
     ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
     price: q ? [q.amount ?? '待查', q.currency, q.basis, q.status, q.source, q.date,
-      q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
+      q.visitDate ? '游玩日' + q.visitDate : '', q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
     point: o.point ? [o.point.lat, o.point.lng, o.point.coordinateSystem] : undefined,
   }
 }
