@@ -47,6 +47,14 @@ describe('行程数据契约', () => {
     expect(b.totals).toEqual([{ currency: 'CNY', quoted: 417, estimated: 0 }])
     expect(b.items.map((i) => i.total)).toEqual([200, 217, null])
   })
+  it('即使模型把入住晚数填进数量，也不重复计算整段总价', () => {
+    const page = trip(
+      { ...choice('湖滨酒店', 1174, { basis: 'stay', nights: 2 }), quantity: 2 },
+      { ...choice('其他房间', 108.5, { basis: 'night', nights: 2 }), quantity: 7 },
+      { ...choice('包车', 180, { basis: 'group' }), quantity: 3 },
+    )
+    expect(calculateBudget(page).items.map((i) => i.total)).toEqual([1174, 217, 180])
+  })
   it('每晚、每组计价分开，估价、币种、缺失和零价格可区分', () => {
     const b = calculateBudget(
       trip(

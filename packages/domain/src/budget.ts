@@ -32,13 +32,14 @@ export function calculateBudget(page: Page): Budget {
       continue
     }
     const quote = option.quote
+    // Room totals and group prices are already complete. Even older drafts
+    // may contain a model-generated quantity equal to the number of nights.
     const count =
-      block.quantity ??
-      (quote.basis === 'person' || quote.basis === 'ticket'
-        ? (page.travellers ?? 1)
+      quote.basis === 'person' || quote.basis === 'ticket'
+        ? (block.quantity ?? page.travellers ?? 1)
         : quote.basis === 'night'
           ? quote.nights
-          : 1)
+          : 1
     let total: number | null = null
     if (count && (quote.status === 'quoted' || quote.status === 'estimate')) {
       const { currency } = quote
