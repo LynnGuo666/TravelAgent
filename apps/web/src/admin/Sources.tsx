@@ -170,7 +170,8 @@ export function Sources({ data, draft, busy, saving, onDraft, onSave }: SourcesP
                       type="button"
                       size="sm"
                       variant="light"
-                      color={warning ? 'secondary' : 'primary'}
+                      color={warning ? 'warning' : 'primary'}
+                      className={warning ? 'admin-warning' : undefined}
                       isDisabled={busy || !!draft}
                       onPress={() => setEdit({ provider, restore: false })}
                       title="更新凭据"

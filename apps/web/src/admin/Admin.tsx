@@ -221,7 +221,7 @@ export default function Admin() {
       </header>
       <div className="admin-title">
         <h1>服务管理</h1>
-        <Chip size="sm" variant="flat" color={data.aiConfigured ? 'primary' : 'secondary'}>
+        <Chip size="sm" variant="flat" color={data.aiConfigured ? 'success' : 'warning'}>
           {data.aiConfigured ? 'AI 已配置' : 'AI 未配置'}
         </Chip>
         <Chip size="sm" variant="flat">
@@ -252,7 +252,7 @@ export default function Admin() {
             type="button"
             size="sm"
             variant="light"
-            color="secondary"
+            color="primary"
             onPress={() => setPage('sources')}
           >
             返回编辑
