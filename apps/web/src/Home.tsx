@@ -228,7 +228,7 @@ export function Home({ config }: { config: Config }) {
               setError('')
             }}
             maxLength={8000}
-            placeholder="查票、找住处，或聊聊你想怎么玩…"
+            placeholder="查票、找住处或安排行程…"
             onKeyDown={(event) => {
               if (
                 !event.nativeEvent.isComposing &&
