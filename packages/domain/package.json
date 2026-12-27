@@ -1,0 +1,9 @@
+{
+  "name": "@travel/domain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {"zod":"^4.1.0"},
+  "scripts":{"typecheck":"tsc --noEmit","test":"vitest run"}
+}

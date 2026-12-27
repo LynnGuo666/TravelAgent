@@ -1,0 +1,31 @@
+import { describe, it, expect } from 'vitest'
+import { calculateBudget, validatePage, type Page, type Quote } from '../src/index.js'
+
+function choice(id:string, amount:number|null, extra: Partial<Quote> = {}) {
+  const quote: Quote = {source:'供应商',observedAt:'2026-12-28T07:00:00Z',basis:'person',amount,currency:'CNY',status:'quoted',...extra}
+  return {id, type:'choices' as const, kind:'other' as const, title:id, selectedId:'a', options:[{id:'a',title:'A',quote}]}
+}
+function trip(...blocks:Page['blocks']): Page { return {title:'杭州',travellers:2,blocks} }
+
+describe('行程数据契约', () => {
+  it('拒绝重复段、丢失的选项、日期倒置和不安全的链接', () => {
+    const a = choice('去程', 100)
+    expect(() => validatePage(trip(a,a))).toThrow('行程块 ID 重复')
+    expect(() => validatePage(trip({...a,selectedId:'b'}))).toThrow('所选方案不存在')
+    expect(() => validatePage({...trip(a),startDate:'2027-02-01',endDate:'2027-01-06'})).toThrow('返程不能早于出发')
+    expect(() => validatePage(trip({...a,options:[{id:'a',title:'A',url:'javascript:alert(1)'}]}))).toThrow()
+  })
+  it('两人车票和整段住宿正确累加，不重复乘晚数，起价不参与', () => {
+    const b = calculateBudget(trip(choice('车票',100), choice('酒店',217,{basis:'stay',nights:2}),choice('门票',458,{basis:'ticket',status:'starting'})))
+    expect(b.totals).toEqual([{currency:'CNY',quoted:417,estimated:0}])
+    expect(b.items.map(i=>i.total)).toEqual([200,217,null])
+  })
+  it('每晚、每组计价分开，估价、币种、缺失和零价格可区分', () => {
+    const b=calculateBudget(trip(choice('酒店',108.5,{basis:'night',nights:2}),choice('接送',0.1,{basis:'group',status:'estimate'}),
+      choice('小食',0.2,{basis:'group',status:'estimate'}),choice('备选',1,{basis:'night'}),choice('免费',0),
+      choice('日本',500,{currency:'JPY'}),choice('待询',null),choice('税费未知',200,{status:'unverified'})))
+    expect(b.totals).toEqual([{currency:'CNY',quoted:217,estimated:0.3},{currency:'JPY',quoted:1000,estimated:0}])
+    expect(b.missing).toEqual(['待询'])
+    expect(b.items.map(i=>i.total)).toEqual([217,0.1,0.2,null,0,1000,null])
+  })
+})
