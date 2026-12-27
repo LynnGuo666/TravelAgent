@@ -19,6 +19,44 @@ const model: ChatModel = {
     if (text === '去杭州') return call('ask_user', { question: '这次打算住几晚？' })
     if (text === '改名为湖边慢行')
       return call('publish_page', { title: '湖边慢行', reply: '保留了你的酒店选择。' })
+    if (text === '杭州返沪') {
+      if (messages.at(-1)?.role !== 'tool')
+        return call('travel_search_transport', {
+          originCity: '杭州',
+          destination: '上海',
+          startDate: '2027-01-07',
+        })
+      return call('publish_page', {
+        title: '返程备选',
+        reply: '两班车供选择',
+        startDate: '2027-01-07',
+        endDate: '2027-01-07',
+        blocks: [
+          {
+            type: 'choices',
+            kind: 'transport',
+            id: 'home',
+            title: '返程',
+            options: [
+              { id: 'late', ref: 'q1.1' },
+              { id: 'early', ref: 'q1.2' },
+            ],
+            selectedId: 'late',
+          },
+          {
+            type: 'timeline',
+            date: '2027-01-07',
+            id: 'day',
+            title: '离开杭州',
+            items: [
+              { time: '09:20–10:15', title: '回酒店取行李' },
+              { choiceId: 'home', title: '回家' },
+            ],
+          },
+          { id: 'budget', title: '费用', type: 'budget' },
+        ],
+      })
+    }
     if (messages.at(-1)?.role !== 'tool')
       return call('travel_search_stays', { city: '杭州', checkInDate: '2027-01-05', stayNights: 2 })
     return call('publish_page', {
@@ -39,6 +77,14 @@ const model: ChatModel = {
           ],
           selectedId: 'a',
         },
+        {
+          id: 'day',
+          type: 'timeline',
+          title: '抵达',
+          date: '2027-01-05',
+          items: [{ choiceId: 'hotel', time: '15:00', title: '入住' }],
+        },
+        { id: 'map', type: 'map', title: '活动地图', pointRefs: ['q1.1'] },
         { id: 'budget', title: '费用', type: 'budget' },
       ],
     })
@@ -48,6 +94,38 @@ const worker = createWorker(store, {
   pollMs: 50,
   run: createAgent({ model }),
   tools: [
+    {
+      name: 'travel_search_transport',
+      inputSchema: { type: 'object' },
+      description: '测试铁路',
+      async execute() {
+        return {
+          ok: true,
+          outboundTrains: [
+            {
+              trainNumber: 'T7330',
+              departureAt: '2027-01-07T11:00',
+              arrivalAt: '2027-01-07T12:00',
+              totalPrice: 74,
+            },
+            {
+              trainNumber: 'T7552',
+              departureAt: '2027-01-07T07:16',
+              arrivalAt: '2027-01-07T08:24',
+              totalPrice: 78,
+            },
+          ].map((row) => ({
+            ...row,
+            id: row.trainNumber,
+            origin: '杭州东',
+            destination: '上海虹桥',
+            priceComplete: true,
+            currency: 'CNY',
+            provider: '模拟铁路',
+          })),
+        }
+      },
+    },
     {
       name: 'travel_search_stays',
       inputSchema: { type: 'object' },
@@ -59,6 +137,9 @@ const worker = createWorker(store, {
           hotels: ['临湖小院', '西溪小屋'].map((name, index) => ({
             id: String(index + 1),
             name,
+            lat: 30 + index / 10,
+            lng: 120 + index / 10,
+            coordinateSystem: 'WGS-84',
             provider: '测试供应商',
             checkInDate: '2027-01-05',
             stayNights: 2,
