@@ -2,6 +2,7 @@ import { resolveTrainNaming, trainCategory } from '../train-naming.mjs';
 import { createRequestProviders } from '../providers.mjs';
 import { isoLocal } from '../ota/normalize.mjs';
 import { addDays, city, date, days } from './validation.mjs';
+import { filterFlights, flightFilters, searchFlights } from './flights.mjs';
 
 export const ARRIVAL_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -199,6 +200,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const priorities = { ...requested, ...policy?.priorities };
   const trainPolicy = policy?.priorities.trains;
   const kinds = travelTypes(input.travelTypes);
+  const flightQuery = flightFilters(input);
   const sortBy = input.sortBy == null ? '' : String(input.sortBy);
   if (sortBy && !SORT_FIELDS.has(sortBy)) throw new Error('排序方式无效');
   const sortReverse = optionalBool(input.sortReverse, '排序方向') === true;
@@ -219,6 +221,10 @@ export async function searchTransport(input, credentials = {}, providers = creat
   };
   if (trainFilters.earliestStartTime !== null && trainFilters.latestStartTime !== null
     && trainFilters.earliestStartTime >= trainFilters.latestStartTime) throw new Error('出发时间范围无效');
+  const airFilters = { ...flightQuery, earliestStartTime: trainFilters.earliestStartTime, latestStartTime: trainFilters.latestStartTime };
+  if (kinds.includes('flight') && (airFilters.earliestStartTime === 24 || airFilters.latestStartTime === 0)) {
+    throw new Error('出发时间范围无效');
+  }
   const selected = input.sources;
   if (selected !== undefined && (!Array.isArray(selected) || !selected.length ||
     !selected.every(source => ['flyai', 'tuniu', 'duffel', 'rail12306'].includes(source)))) throw new Error('交通数据源无效');
@@ -272,21 +278,30 @@ export async function searchTransport(input, credentials = {}, providers = creat
         const startedAt = performance.now();
         try {
           let partial;
-          const rows = validOffers(task.provider === 'rail12306'
-            ? await providers.searchRailTickets(task.from, task.to, task.day, filtersFor(task.day),
-              { onPartial: part => { partial = part; } })
-            : await task.fn(task.kind, task.from, task.to, task.day));
-          if (partial) {
-            const direction = task.direction === 'outbound' ? '去程' : '返程';
-            warnings.add(`12306 ${direction}${partial === 'direct' ? '直达' : '中转'}查询失败，不能推断为无票`);
+          const direction = task.direction === 'outbound' ? '去程' : '返程';
+          let rows;
+          if (task.kind === 'flight') {
+            const result = await searchFlights(task, airFilters);
+            rows = validOffers(result.rows);
+            partial = result.partial;
+            const label = status[task.provider].label;
+            if (result.restricted) warnings.add(`${label} ${direction}航班访问受限，已保留部分结果`);
+            else if (partial) warnings.add(`${label} ${direction}部分航班查询失败，已保留其余结果`);
+            if (result.capped) warnings.add(`${label} ${direction}可能只返回部分航班，可缩小起飞时段复查，未命中不代表无票`);
+          } else {
+            rows = validOffers(task.provider === 'rail12306'
+              ? await providers.searchRailTickets(task.from, task.to, task.day, filtersFor(task.day),
+                { onPartial: part => { partial = part; } })
+              : await task.fn(task.kind, task.from, task.to, task.day));
+            if (partial) warnings.add(`12306 ${direction}${partial === 'direct' ? '直达' : '中转'}查询失败，不能推断为无票`);
           }
           const sameDay = rows.filter(offer => offer.departureAt.slice(0, 10) === task.day);
           if (sameDay.length !== rows.length) warnings.add(`${status[task.provider].label} 返回了其他出发日期的结果，已排除`);
           const offers = (arriveBy ? sameDay.filter(offer => arrivesBy(offer, task, arriveBy)) : sameDay).map(withDuration);
-          results.set(task.key, { partial, offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : offers,
+          results.set(task.key, { partial, offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : filterFlights(offers, airFilters),
             elapsedMs: Math.round(performance.now() - startedAt) });
         } catch (error) {
-          results.set(task.key, { error: String(error?.message || '查询失败').slice(0, 160),
+          results.set(task.key, { error: String(error?.message || '查询失败').slice(0, 160), restricted: error?.code === 'OTA_RESTRICTED',
             elapsedMs: Math.round(performance.now() - startedAt) });
         }
       }
@@ -327,6 +342,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
   if (!ok) warnings.add('没有可用的数据源或查询均失败，不能推断为无票');
   const output = { ok,
     query: { originCity, destination, startDate, days: spanDays, returnDate, trainNaming: naming,
+      ...flightQuery,
       ...(selected ? { sources: selected } : {}), ...(oneWay ? { oneWay } : {}),
       ...(input.travelTypes !== undefined ? { travelTypes: kinds } : {}),
       ...(arriveBy ? { arriveBy } : {}),
@@ -347,7 +363,8 @@ export async function searchTransport(input, credentials = {}, providers = creat
     const source = status[task.provider];
     if (result.error) {
       source.result = result.error;
-      warnings.add(`${source.label} ${task.kind === 'train' ? '火车' : '航班'}查询失败`);
+      const problem = result.restricted ? '访问受限，本次结果可能不完整' : '查询失败';
+      warnings.add(`${source.label} ${task.kind === 'train' ? '火车' : '航班'}${problem}`);
     } else {
       if (result.offers.length) source.result = 'ok';
       else if (!source.result) source.result = arriveBy ? '本次无匹配班次' : '本次无报价';
@@ -385,9 +402,11 @@ export async function searchTransport(input, credentials = {}, providers = creat
     totalOffers: buckets.reduce((sum, key) => sum + output[key].length, 0),
     ...Object.fromEntries(buckets.map(key => [key, summarizeOffers(output[key])])),
   };
-  if (arriveBy && ok) {
-    if (kinds.includes('flight') && !output.outboundFlights.length) warnings.add('本次未查到符合条件的航班，不能推断为无票');
-    if (kinds.includes('train') && !output.outboundTrains.length) warnings.add('本次未查到符合条件的火车，不能推断为无票');
+  if (ok) {
+    if (kinds.includes('flight') && (arriveBy || flightQuery.airlineCode || flightQuery.flightMode) && !output.outboundFlights.length) {
+      warnings.add('本次未查到符合条件的航班，不能推断为无票');
+    }
+    if (arriveBy && kinds.includes('train') && !output.outboundTrains.length) warnings.add('本次未查到符合条件的火车，不能推断为无票');
   }
   // summary 反映筛选、去重后的所有匹配项，详情受条数和字节上限约束。
   for (const key of ['outboundTrains', 'returnTrains']) {

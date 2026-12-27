@@ -18,6 +18,9 @@ export async function callOtaMcp(method, params = {}, { credentials = {}, fetchI
   });
   if (!response.ok) throw new Error(`OTA MCP HTTP ${response.status}`);
   const payload = parseMcpResponse(await response.text(), 1);
+  if (payload.error?.code === -32029) {
+    throw Object.assign(new Error('供应商限制访问，本次结果可能不完整'), { code: 'OTA_RESTRICTED' });
+  }
   if (payload.error) throw new Error(`OTA MCP ${String(payload.error.code || 'error')}`);
   return payload.result;
 }

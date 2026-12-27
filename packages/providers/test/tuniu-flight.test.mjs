@@ -38,3 +38,12 @@ test('途牛拒绝错误时段和未允许的机票模式', () => {
     assert.throws(() => callOtaTool('tuniu_search_flight', { ...route, ...input }, {}), /无效|仅时间/);
   }
 });
+
+test('拒绝访问时保留错误分类，供应商错误输出不会进入模型或日志', async t => {
+  const binDir = await mkdtemp(join(tmpdir(), 'travel-restricted-'));
+  t.after(() => rm(binDir, { recursive: true, force: true }));
+  await writeFile(join(binDir, 'flyai'), '#!/usr/bin/env node\nconsole.error("MCP HTTP 403: sensitive");process.exitCode=1\n',
+    { mode: 0o700 });
+  await assert.rejects(callOtaTool('flyai_search_flight', { origin: '深圳', destination: '成都', date: route.departureDate }, {}, { binDir }),
+    { code: 'OTA_RESTRICTED', message: '供应商限制访问，本次结果可能不完整' });
+});

@@ -76,9 +76,15 @@ export function callOtaTool(name, input, credentials, { binDir = BIN_DIR, signal
   if (binary === 'flyai' && credentials.flyai) env.FLYAI_API_KEY = credentials.flyai;
   if (binary === 'tuniu' && credentials.tuniu) env.TUNIU_API_KEY = credentials.tuniu;
   return new Promise((resolve, reject) => {
-    const child = spawn(`${binDir}/${binary}`, args, { shell: false, env, signal, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(`${binDir}/${binary}`, args, { shell: false, env, signal, stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => child.kill('SIGKILL'), 18000);
     let stdout = '';
+    // 仅识别访问限制的状态码。供应商错误流可能包含请求或凭据，禁止透传或记录。
+    let statusLine = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => {
+      if (statusLine.length < 100) statusLine += chunk.slice(0, 100 - statusLine.length);
+    });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
       stdout += chunk;
@@ -87,6 +93,9 @@ export function callOtaTool(name, input, credentials, { binDir = BIN_DIR, signal
     child.on('error', reject);
     child.on('close', code => {
       clearTimeout(timer);
+      if (code && /\bHTTP (?:403|429)\b/i.test(statusLine)) {
+        return reject(Object.assign(new Error('供应商限制访问，本次结果可能不完整'), { code: 'OTA_RESTRICTED' }));
+      }
       if (code !== 0 || stdout.length > MAX_OUTPUT) return reject(new Error(`${binary} 查询失败（${code ?? '超时'}）`));
       try { resolve(JSON.parse(stdout)); } catch { reject(new Error('供应商返回非 JSON')); }
     });
@@ -174,7 +183,8 @@ export function createServer() {
       if (result === null) return response(res, 200, { jsonrpc: '2.0', id, error: { code: -32601, message: 'method_not_found' } });
       return response(res, 200, { jsonrpc: '2.0', id, result });
     } catch (error) {
-      return response(res, 200, { jsonrpc: '2.0', id, error: { code: -32000, message: String(error.message || 'tool_failed').slice(0, 180) } });
+      return response(res, 200, { jsonrpc: '2.0', id, error: { code: error.code === 'OTA_RESTRICTED' ? -32029 : -32000,
+        message: String(error.message || 'tool_failed').slice(0, 180) } });
     }
   });
 }
