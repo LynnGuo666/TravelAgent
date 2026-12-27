@@ -15,7 +15,7 @@
 .admin-numbers dt { font-size: 14px; color: #d3e2d8; }
 .admin-numbers dd { margin: 8px 0 0; font: bold clamp(26px, 3.5vw, 37px)/1.18 var(--serif); overflow-wrap: anywhere; }
 .admin-overview { display: grid; gap: 18px; grid-template-columns: 1.55fr 1fr; align-items: start; }
-.admin-section { background: white; border-radius: 18px; border: 1px solid var(--line); padding: 24px 26px; min-width: 0; }
+.admin-section { background: var(--surface, white); border-radius: 18px; border: 1px solid var(--line); padding: 24px 26px; min-width: 0; }
 .admin-section h2 { font: bold 22px/1.4 var(--serif); color: var(--pine); }
 .admin-probes { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
 .admin-extended { max-width: 100%; }
@@ -101,4 +101,14 @@
 @media (max-width: 410px) {
   .admin > nav { justify-content: space-between; gap: 4px; }
   .admin > nav svg { display: none; }
+}
+@media screen {
+  html.dark .admin-numbers { background: var(--tint); color: var(--pine); }
+  html.dark .admin-numbers dt { color: var(--muted); }
+  html.dark .admin-usage i, html.dark .admin-activity [data-status="completed"]::before { background: var(--pine); }
+  html.dark .admin-activity [data-status="running"]::before { background: #77bcdd; }
+  html.dark .admin-save { background: var(--surface); border-color: var(--line); box-shadow: 0 5px 25px #0004; }
+}
+@media print {
+  .admin-numbers, .admin-numbers dt { background: transparent; color: inherit; }
 }
