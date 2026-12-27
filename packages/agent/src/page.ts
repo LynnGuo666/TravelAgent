@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
 import { cityName, type EvidenceBook } from './evidence.js'
-import { combineSeparateFlights } from './separate-flights.js'
+import { matchingTransport, separateOption } from './matching-transport.js'
 import { flightTimeCorrections } from './flight-times.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
@@ -39,8 +39,9 @@ const block = z.discriminatedUnion('type', [
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
+    selectionOnly: z.boolean().describe('仅当用户明确要求限量，或存在工具无法过滤的额外条件时设为 true。否则系统补齐同一查询方向全部交通结果。').optional(),
     options: z.array(option).min(1).max(100)
-      .describe('按用户要求的数量精选。同日同向同城市对的飞机和火车合为一组，去返程分组。'),
+      .describe('交通默认给每个出发地、方向和所需方式至少一个 ref，系统补齐该批匹配项。标记推荐即可。去返程分组。'),
     selectedId: id.optional() }),
   z.strictObject({ ...shared, type: z.literal('checklist'), removeItemIds: z.array(id).max(100).optional(),
     items: z.array(z.strictObject({ id, text: title, checked: z.boolean().optional() })).min(1).max(100) }),
@@ -117,15 +118,8 @@ function resolveOption(
       throw new DraftError('separateRefs 仅用于分开出票的两段机票，不能同时指定 ref 或 estimate')
     }
     const [first, second] = item.separateRefs.map(key => book.get(key))
-    if (!first?.directFlight || !second?.directFlight) {
-      throw new DraftError('分开出票需要本轮两个有完整航段信息的直飞 ref', 'invalid_ref')
-    }
     try {
-      const option = combineSeparateFlights(first.option, second.option)
-      return {
-        ...option, id: item.id, description: item.description, recommended: item.recommended,
-        flightSegments: [{ ...first.directFlight, quote: first.option.quote }, { ...second.directFlight, quote: second.option.quote }],
-      }
+      return { ...separateOption(first, second), id: item.id, description: item.description, recommended: item.recommended }
     } catch (error) {
       throw new DraftError(error instanceof Error ? error.message : '两段不能衔接', 'invalid_connection')
     }
@@ -195,14 +189,18 @@ function materialise(
     case 'choices': {
       unique(input.options.map(item => item.id), '同一组的选项 id')
       unique(input.options.flatMap(item => item.ref ? [item.ref] : item.separateRefs ? [item.separateRefs.join('/')] : []), '同一组的报价 ref')
-      const options = input.options.map(item => resolveOption(item, input.kind, book, now))
+      const ranked = input.options.map(item => resolveOption(item, input.kind, book, now))
       const prior = previous?.type === 'choices' ? previous.selectedId : undefined
+      const options = input.kind === 'transport' && !input.selectionOnly
+        ? matchingTransport(book, input.options, ranked, previous?.type === 'choices' ? previous.options : [], input.selectedId ?? prior)
+        : ranked
       const selectedId = input.selectedId
         ?? options.find(item => item.id === prior)?.id
         ?? options.find(item => item.recommended)?.id
         ?? options[0]!.id
       if (!options.some(o => o.id === selectedId)) throw new DraftError(input.id + ' 的 selectedId 必须是该组的选项 id')
-      return { ...input, options, selectedId }
+      const { selectionOnly: _scope, ...block } = input
+      return { ...block, options, selectedId }
     }
     default:
       return input

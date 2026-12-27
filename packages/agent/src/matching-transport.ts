@@ -1,0 +1,136 @@
+import { createHash } from 'node:crypto'
+import type { Option } from '@travel/domain'
+import type { Evidence, EvidenceBook, EvidenceGroup } from './evidence.js'
+import { combineSeparateFlights } from './separate-flights.js'
+
+type Reference = { ref?: string; separateRefs?: string[] }
+
+/** Use the provider's itinerary as the identity, never the supplier's row or the model's id. */
+function itinerary(o: Option) {
+  if (!o.transportMode || !o.departureAt || !o.arrivalAt) return
+  return JSON.stringify([o.transportMode, o.title, o.departureAt, o.arrivalAt,
+    o.transportLeg?.originCity, o.transportLeg?.destinationCity,
+    o.transportMode === 'train' ? [o.origin, o.destination, o.subtitle] : undefined,
+    o.separateTickets, o.flightSegments?.map(s => [s.flightNumber, s.departureAt, s.arrivalAt])])
+}
+
+function betterPrice(next: Option, old: Option) {
+  const a = next.quote, b = old.quote
+  if (!a || a.status !== 'quoted' || a.amount == null) return false
+  return !b || b.status !== 'quoted' || b.amount == null ||
+    (a.currency === b.currency && a.basis === b.basis && a.amount < b.amount)
+}
+
+export function separateOption(first?: Evidence, second?: Evidence) {
+  if (!first?.directFlight || !second?.directFlight) throw new Error('分开出票需要本轮两个有完整航段信息的直飞 ref')
+  if (first.directFlight.arrivalCode && second.directFlight.departureCode &&
+    first.directFlight.arrivalCode !== second.directFlight.departureCode) throw new Error('两段机票的中转机场代码不一致')
+  const option = combineSeparateFlights(first.option, second.option)
+  return {
+    ...option,
+    flightSegments: [{ ...first.directFlight, quote: first.option.quote }, { ...second.directFlight, quote: second.option.quote }],
+  }
+}
+
+function directFlights(group: EvidenceGroup) {
+  const flights = new Map<string, Evidence>()
+  for (const row of group.entries) {
+    const key = itinerary(row.option)
+    if (!key || !row.directFlight) continue
+    const old = flights.get(key)
+    if (!old || betterPrice(row.option, old.option)) flights.set(key, row)
+  }
+  return [...flights.values()]
+}
+
+function withinWindow(option: Option, query: EvidenceGroup['query']) {
+  const departure = option.departureAt!, arrival = option.arrivalAt!
+  const start = Number(departure.slice(11, 13)) + Number(departure.slice(14, 16)) / 60
+  return (typeof query.earliestStartTime !== 'number' || start >= query.earliestStartTime)
+    && (typeof query.latestStartTime !== 'number' || start < query.latestStartTime)
+    && (typeof query.arriveBy !== 'string' || (arrival.slice(0, 10) === departure.slice(0, 10) && arrival.slice(11, 16) <= query.arriveBy))
+}
+
+/** A reference selects one direction of one search. The model ranks options,
+ *  the page retains all matches, including rows omitted from the model sample. */
+export function matchingTransport(book: EvidenceBook, refs: Reference[], ranked: Option[], prior: Option[] = [], selectedId?: string) {
+  const options: Option[] = []
+  const used = new Set(ranked.map(o => o.id))
+  const previous = new Map(prior.map(o => [itinerary(o), o.id]))
+  const byJourney = new Map<string, number>()
+  function add(candidate: Option, explicit = false) {
+    const key = itinerary(candidate)
+    if (!key) {
+      if (explicit) options.push(candidate)
+      return
+    }
+    const index = byJourney.get(key)
+    if (index !== undefined) {
+      const old = options[index]!
+      const preferred = explicit && candidate.id === selectedId ? candidate : old
+      options[index] = { ...(betterPrice(candidate, old) ? candidate : old), id: preferred.id,
+        recommended: old.recommended || candidate.recommended, description: preferred.description }
+      return
+    }
+    byJourney.set(key, options.length)
+    if (explicit) {
+      options.push(candidate)
+      return
+    }
+    const savedId = previous.get(key)
+    let id = savedId && !used.has(savedId) ? savedId : 'match-' + createHash('sha256').update(key).digest('hex').slice(0, 20)
+    while (used.has(id)) id += '-'
+    used.add(id)
+    options.push({ ...candidate, id })
+  }
+
+  for (const item of ranked) add(item, true)
+  const groups = new Set<EvidenceGroup>()
+  const pairs = new Map<string, [EvidenceGroup, EvidenceGroup, EvidenceGroup['query']]>()
+  for (const item of refs) {
+    if (item.ref) {
+      const group = book.groupFor(item.ref)
+      // A legacy result with no city pair may mix opposite directions.
+      if (group && book.get(item.ref)?.option.transportLeg) groups.add(group)
+    } else if (item.separateRefs) {
+      const [first, second] = item.separateRefs.map(r => book.groupFor(r))
+      if (first && second) pairs.set(first.queryId + '/' + second.queryId, [first, second, {
+        earliestStartTime: first.query.earliestStartTime, latestStartTime: first.query.latestStartTime, arriveBy: second.query.arriveBy,
+      }])
+    }
+  }
+  for (const group of groups) {
+    for (const { option } of group.entries) {
+      if (!option.departureAt || !option.arrivalAt || !withinWindow(option, group.query)) continue
+      const date = group.field.startsWith('return') ? group.query.returnDate : group.query.startDate
+      if (date && option.departureAt.slice(0, 10) !== date) continue
+      add(option)
+    }
+    // Only join additional legs when the agent searched for a connecting
+    // route on the same airline, date and city pair. Never infer a hub.
+    const { airlineCode, flightMode, startDate } = group.query
+    if (!airlineCode || !['both', 'transfer'].includes(String(flightMode)) || group.field !== 'outboundFlights') continue
+    const route = group.entries[0]?.option.transportLeg
+    if (!route) continue
+    const legs = book.flightGroups().filter(leg => leg.field === group.field && leg.query.startDate === startDate &&
+      leg.query.airlineCode === airlineCode && leg.query.flightMode === 'direct')
+    for (const first of legs) {
+      const from = first.entries[0]?.option.transportLeg
+      if (from?.originCity !== route.originCity || from.destinationCity === route.destinationCity) continue
+      for (const second of legs) {
+        const to = second.entries[0]?.option.transportLeg
+        if (to?.originCity !== from.destinationCity || to.destinationCity !== route.destinationCity) continue
+        pairs.set(first.queryId + '/' + second.queryId, [first, second, group.query])
+      }
+    }
+  }
+  for (const [first, second, query] of pairs.values()) {
+    const onward = directFlights(second)
+    for (const a of directFlights(first)) for (const b of onward) {
+      let match
+      try { match = separateOption(a, b) } catch { continue }
+      if (withinWindow(match, query)) add(match)
+    }
+  }
+  return options
+}

@@ -45,7 +45,7 @@ describe('可比较的多段机票', () => {
     expect(page.blocks[0]).toMatchObject({ options: [{ flightSegments: [
       { flightNumber: 'CA3639', destination: '运城', arrivalAt: time('11:30') },
       { flightNumber: 'CA2702', origin: '运城', departureAt: time('14:55') },
-    ] }] })
+    ] }, { title: 'CA4336', quote: { status: 'quoted', amount: 850 } }] })
     expect(calculateBudget(page).totals).toEqual([])
   })
 

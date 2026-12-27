@@ -2,14 +2,14 @@ import { FlightSegmentSchema, OptionSchema, PointSchema, type FlightSegment, typ
 
 type Row = Record<string, unknown>
 type Category = 'stay' | 'ticket' | 'transport' | 'place'
-type Evidence = { kind: Category; option: Option; directFlight?: FlightSegment }
+export type Evidence = { kind: Category; option: Option; directFlight?: FlightSegment }
 type Transport = Pick<Option, 'transportMode' | 'transportLeg'>
 type Entry = Evidence & {
   ref: string
   alternateSeats?: { ref: string; name: string; amount: number; availability: string }[]
 }
 type Search = { id: string; entries: Entry[]; tool: string }
-type Group = { queryId: string; field: string; entries: Entry[] }
+export type EvidenceGroup = { queryId: string; field: string; entries: Entry[]; query: Row }
 
 function isRow(value: unknown): value is Row {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -199,7 +199,8 @@ function asEvidence(
     origin: short(row.origin) || undefined, destination: short(row.destination) || undefined,
     point: location, quote,
   })
-  const direct = row.stops === 0 && segments?.length === 1 && segments[0]?.flightNumber === title ? segments[0] : undefined
+  const direct = row.stops === 0 && segments?.length === 1 && segments[0]?.flightNumber === title &&
+    segments[0].origin === row.origin && segments[0].destination === row.destination ? segments[0] : undefined
   return parsed.success ? { kind, option: parsed.data, ...(direct && { directFlight: direct }) } : undefined
 }
 
@@ -299,7 +300,7 @@ export function forModel(value: unknown, depth = 0): unknown {
 export class EvidenceBook {
   private readonly searches = new Map<string, Search>()
   private readonly indexed = new Map<string, Evidence>()
-  private readonly groups: Group[] = []
+  private readonly groups: EvidenceGroup[] = []
   private readonly reviewed = new Set<string>()
 
   // Rebuild a bounded ledger from trusted candidate objects. This survives message
@@ -334,6 +335,14 @@ export class EvidenceBook {
 
   get(ref: string) {
     return this.indexed.get(ref)
+  }
+
+  groupFor(ref: string) {
+    return this.groups.find(group => group.entries.some(entry => entry.ref === ref))
+  }
+
+  flightGroups() {
+    return this.groups.filter(group => group.field.endsWith('Flights'))
   }
 
   *flights() {
@@ -391,7 +400,7 @@ export class EvidenceBook {
       if (entries.length) groups.push({ field, entries })
     }
     this.searches.set(search.id, search)
-    for (const group of groups) this.groups.push({ ...group, queryId: search.id })
+    for (const group of groups) this.groups.push({ ...group, queryId: search.id, query: args })
     const perGroup = Math.max(3, Math.floor(12 / (groups.length || 1)))
     const requestedSources = Array.isArray(args.sources) ? args.sources : []
     return {
