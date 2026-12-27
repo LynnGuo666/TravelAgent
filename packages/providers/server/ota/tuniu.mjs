@@ -91,7 +91,9 @@ export async function searchTuniuTickets(name, date, runner = runCli) {
     if (!productName || amount === null) return [];
     if (date && ((item.startDate && date < item.startDate) || (item.endDate && date > item.endDate))) return [];
     return [{ provider: '途牛 MCP', providerPlaceId: String(item.productId || ''), name, productName, price: amount,
-      currency: 'CNY', priceDate: item.departsDate || null, validForDate: date || null, startingPrice: true,
+      currency: 'CNY', priceDate: item.departsDate || null, requestedDate: date || null,
+      startingPrice: true, priceComplete: false, priceBasis: '可售期起价，须核实指定日期与适用人群',
+      availableFrom: item.startDate || null, availableThrough: item.endDate || null,
       bookingUrl: null, id: `tuniu-ticket-${item.productId || index}-${item.resId || ''}` }];
   });
 }

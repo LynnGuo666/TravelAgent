@@ -1,16 +1,43 @@
+import { price as amount } from '../ota/normalize.mjs';
 import { controllerFor } from './http-client.mjs';
 import { recordUsage } from './usage.mjs';
 import { parseMcpResponse } from '../mcp-response.mjs';
 import { assertQuota } from '../quota.mjs';
 
+// RollingGo's lowestPrice is a nightly average. A multilingual, free-form
+// message is not necessarily a total: accept only an explicit matching total,
+// never synthesize a multi-night price by multiplying the displayed average.
+function normalizePrice(input, stayNights) {
+  const currency = typeof input.currency === 'string' && /^[A-Z]{3}$/.test(input.currency) ? input.currency : null;
+  const raw = amount(input.lowestPrice);
+  const nightlyPrice = input.hasPrice === true && currency ? raw : null;
+  const priceNote = typeof input.message === 'string' ? input.message.slice(0, 450) : null;
+  const match = /(\d+)\s*晚总价\s*[：:]\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*([A-Z]{3})\b/.exec(priceNote || '');
+  let totalPrice = null;
+  if (nightlyPrice !== null) {
+    if (match && Number(match[1]) === stayNights && match[4] === currency) {
+      const total = amount(match[2] + (match[3] || ''));
+      // Average rounding can account for at most half a fen per night.
+      if (total !== null && Math.abs(Math.round(total * 100) - Math.round(nightlyPrice * 100) * stayNights) <= stayNights / 2) {
+        totalPrice = total;
+      }
+    } else if (stayNights === 1 && !/总价/.test(priceNote || '')) totalPrice = nightlyPrice;
+  }
+  const priceComplete = totalPrice !== null;
+  return {
+    stayNights, nightlyPrice, displayPrice: nightlyPrice, totalPrice, priceComplete,
+    hasPrice: nightlyPrice !== null, currency: nightlyPrice === null ? null : currency,
+    priceNote,
+    priceBasis: priceComplete ? `${stayNights} 晚总价，预订前验价`
+      : (nightlyPrice !== null ? '仅有每晚均价，总价未核实' : '未取得有效价格和币种'),
+  };
+}
+
 // 响应 schema 于 2026-09-28 用正式 token 实测（searchHotels）：
 // { success, code, message, hotelInformationList: [{ hotelId, name, address, latitude, longitude,
 //   starRating, price: { hasPrice, currency, lowestPrice, message }, bookingUrl, imageUrl, ... }] }
 export function normalizeDidaHotels(items, stayNights = 1) {
-  return (Array.isArray(items) ? items : []).map((hotel, index) => {
-    const price = hotel.price && typeof hotel.price === 'object' ? hotel.price : {};
-    const amount = Number(price.lowestPrice);
-    const priced = price.hasPrice === true && Number.isFinite(amount) && amount >= 0;
+  return (Array.isArray(items) ? items : []).filter(hotel => hotel && typeof hotel === 'object').map((hotel, index) => {
     return {
       id: String(hotel.hotelId ?? `dida-${index}`),
       provider: '道旅',
@@ -19,12 +46,7 @@ export function normalizeDidaHotels(items, stayNights = 1) {
       lat: Number(hotel.latitude) || null,
       lng: Number(hotel.longitude) || null,
       starRating: Number(hotel.starRating) || null,
-      displayPrice: priced ? amount : null,
-      totalPrice: priced ? amount : null,
-      hasPrice: priced,
-      priceNote: price.message == null ? null : String(price.message),
-      priceBasis: priced ? `查询时${stayNights}晚总价，预订前验价` : '未取得价格',
-      currency: priced ? String(price.currency || 'CNY') : null,
+      ...normalizePrice(hotel.price ?? {}, stayNights),
       rating: Number(hotel.starRating) || null,
       bookingUrl: /^https:\/\//.test(hotel.bookingUrl || '') ? hotel.bookingUrl : null,
       imageUrl: /^https:\/\//.test(hotel.imageUrl || '') ? hotel.imageUrl : null,
@@ -64,7 +86,8 @@ export async function searchDidaHotels(city, area, startDate, stayNights, budget
       : await (await import('../../deploy/dida-mcp/server.mjs')).searchHotels(input, key, controllerFor(14000));
     if (payload?.success === false) throw new Error(`道旅查询失败：${String(payload.message || '未知错误').slice(0, 120)}`);
     if (!Array.isArray(payload?.hotelInformationList)) throw new Error('道旅酒店结果缺少列表');
-    const hotels = normalizeDidaHotels(payload?.hotelInformationList, stayNights);
+    const hotels = normalizeDidaHotels(payload.hotelInformationList, stayNights)
+      .map(hotel => ({ ...hotel, checkInDate: startDate }));
     recordUsage('dida', { ok: true, ms: Date.now() - startedAt, count: hotels.length });
     return hotels;
   } catch (error) {

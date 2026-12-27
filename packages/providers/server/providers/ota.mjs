@@ -23,7 +23,7 @@ async function searchTuniuTickets(placeName, visitDate, runner) {
 }
 
 export async function searchAttractionProducts(city, places, runner, tuniuConfigured = providerAvailability().tuniu.configured) {
-  const targets = places.filter(place => !/公园|广场|街区|海滩|海湾/.test(place.name)).slice(0, 7);
+  const targets = places.slice(0, 7);
   const jobs = targets.flatMap(place => [
     { place, sourceId: 'flyai', promise: searchFlyaiAttractions(city, place.name, runner) },
     ...(tuniuConfigured ? [{ place, sourceId: 'tuniu', promise: searchTuniuTickets(place.name, place.visitDate, runner) }] : []),
@@ -36,6 +36,6 @@ export async function searchAttractionProducts(city, places, runner, tuniuConfig
   };
   const matched = responses.flatMap((item, index) => item.status === 'fulfilled'
     ? item.value.filter(offer => canonical(offer.name) === canonical(jobs[index].place.name))
-      .map(offer => ({ ...offer, sourceId: jobs[index].sourceId, placeId: jobs[index].place.id })) : []);
-  return [...new Map(matched.map(offer => [`${offer.placeId}:${offer.provider}:${offer.productName}:${offer.price}`, offer])).values()];
+      .map(offer => ({ ...offer, sourceId: jobs[index].sourceId, placeId: jobs[index].place.id, requestedDate: jobs[index].place.visitDate })) : []);
+  return [...new Map(matched.map(offer => [`${offer.placeId}:${offer.requestedDate}:${offer.provider}:${offer.productName}:${offer.price}`, offer])).values()];
 }

@@ -36,7 +36,7 @@ export function normalizeFlyaiTransport(rows, kind) {
       departureAt, arrivalAt, totalPrice, currency: totalPrice === null ? null : 'CNY', stops: Math.max(0, segments.length - 1),
       origin: first.depStationName || first.depCityName || '', destination: last.arrStationName || last.arrCityName || '',
       bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
-      priceBasis: totalPrice === null ? '价格请在供应商页面查看' : '供应商票价，税费及行李待核', priceComplete: false,
+      priceBasis: totalPrice === null ? '价格请在供应商页面查看' : kind === 'flight' ? '供应商票价，税费及行李待核' : '参考票价，席别和余票待核', priceComplete: false,
     };
     return [kind === 'flight' ? { ...common, airline: first.marketingTransportName || '', airlineCode: flightSegments[0]?.marketingCarrierCode,
       flightNumber: number, flightSegments, fareBrand: null, changePolicy: null, refundPolicy: null, mealIncluded: null,
@@ -49,9 +49,10 @@ export function normalizeFlyaiAttractions(rows) {
     const name = String(item.name || '').trim();
     if (!name || !item.id || !item.ticketInfo || (!item.ticketInfo.ticketName && !item.ticketInfo.price)) return [];
     const amount = price(item.ticketInfo?.price);
-    return [{ provider: '飞猪 FlyAI', providerPlaceId: String(item.id), name, address: String(item.address || ''),
+    return [{ id: 'flyai-ticket-' + item.id, provider: '飞猪 FlyAI', providerPlaceId: String(item.id), name, address: String(item.address || ''),
       lat: Number(item.latitude) || null, lng: Number(item.longitude) || null,
       productName: String(item.ticketInfo?.ticketName || ''), price: amount, priceDate: item.ticketInfo?.priceDate || null,
+      priceComplete: false, priceBasis: '地点搜索参考价，须核实票种与预订日期',
       currency: amount === null ? null : 'CNY', bookingUrl: /^https:\/\//.test(item.jumpUrl || '') ? item.jumpUrl : null,
       imageUrl: /^https:\/\//.test(item.mainPic || '') ? item.mainPic : null }];
   });

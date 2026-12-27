@@ -6,7 +6,7 @@ import { searchAttractions } from '../server/mcp-data/attractions.mjs';
 import { searchPlaces } from '../server/mcp-data/places.mjs';
 import { searchTransport } from '../server/mcp-data/transport.mjs';
 
-test('searchStays 回显查询（含默认预算）并统计有价酒店', async () => {
+test('searchStays 回显查询（默认不限预算）并统计有价酒店', async () => {
   let captured;
   const providers = {
     searchDidaHotels: async (...args) => {
@@ -19,8 +19,8 @@ test('searchStays 回显查询（含默认预算）并统计有价酒店', async
     providerAvailability: () => ({ dida: { configured: true } }),
   };
   const result = await searchStays({ city: ' 深圳 ', checkInDate: '2026-10-26', stayNights: 2 }, {}, providers);
-  assert.deepEqual(captured, ['深圳', '', '2026-10-26', 2, 600, 12]);
-  assert.deepEqual(result.query, { city: '深圳', area: '', checkInDate: '2026-10-26', stayNights: 2, budget: 600, size: 12 });
+  assert.deepEqual(captured, ['深圳', '', '2026-10-26', 2, null, 12]);
+  assert.deepEqual(result.query, { city: '深圳', area: '', checkInDate: '2026-10-26', stayNights: 2, budget: null, size: 12 });
   assert.equal(result.count, 2);
   assert.equal(result.pricedCount, 1);
   assert.equal(result.configured, true);
@@ -74,7 +74,7 @@ test('searchPlaces 带上票务/图片/链接，空字段直接省略', async ()
   assert.equal(result.count, 2);
   assert.equal(result.places[0].imageUrl, 'https://img.example.com/a.jpg');
   assert.equal(result.places[0].bookingUrl, 'https://book.example.com/a');
-  assert.deepEqual(result.places[0].ticket, { productName: '成人票', price: 220, currency: 'CNY', priceDate: '2026-10-27' });
+  assert.deepEqual(result.places[0].ticket, { productName: '成人票', price: 220, currency: 'CNY', priceDate: '2026-10-27', priceComplete: false, priceBasis: '地点搜索参考价，须核实游玩日期' });
   assert.equal('imageUrl' in result.places[1], false);
   assert.equal('bookingUrl' in result.places[1], false);
   assert.equal('ticket' in result.places[1], false);

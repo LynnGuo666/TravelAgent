@@ -1,3 +1,4 @@
+import { resolveTrainNaming, trainCategory } from '../train-naming.mjs';
 import { createRequestProviders } from '../providers.mjs';
 import { addDays, city, date, days } from './validation.mjs';
 
@@ -29,7 +30,7 @@ export function summarizeOffers(offers) {
     completeCount: complete.length,
     lowestCompletePrice: currencies.length === 1 ? Math.min(...complete.map(offer => offer.totalPrice)) : null,
     currency: currencies.length === 1 ? currencies[0] : null,
-    earliestDepartureAt: rows[0]?.departureAt ?? null,
+    earliestDepartureAt: rows.map(row => row.departureAt).filter(Boolean).sort()[0] ?? null,
     shortestMinutes: durations.length ? Math.min(...durations) : null,
   };
 }
@@ -68,21 +69,8 @@ export function orderOffers(offers, { sortBy = '', sortReverse = false } = {}) {
   });
 }
 
-// 2026 版车次编排：11 月下旬改普速/旅游，12 月下旬改动车组。日期取窗口起点，可被 trainNaming 覆盖。
-const TRAIN_NAMING_CUTOVERS = { regular: '2026-11-20', emu: '2026-12-21' };
-const TRAIN_NAMINGS = new Set(['auto', 'legacy', 'transition', 'next']);
-// 12306-mcp 0.3.10 只认识旧规则字母；新字头只能客户端过滤，所以不进上游参数。
+// 12306-mcp 0.3.11 仍使用旧规则字母，部分前缀需在本地过滤。
 const UPSTREAM_FLAGS = { legacy: 'GDZTKOFS', transition: 'GDZTK', next: 'GDTKZ' };
-
-function resolveTrainNaming(startDate, value) {
-  if (value === undefined || value === null || value === '' || value === 'auto') {
-    if (startDate < TRAIN_NAMING_CUTOVERS.regular) return 'legacy';
-    if (startDate < TRAIN_NAMING_CUTOVERS.emu) return 'transition';
-    return 'next';
-  }
-  if (!TRAIN_NAMINGS.has(value)) throw new Error('车次命名规则无效');
-  return value;
-}
 
 function upstreamTrainFlags(flags, naming) {
   const supported = UPSTREAM_FLAGS[naming] || '';
@@ -98,7 +86,8 @@ export function filterTrains(offers, filters = {}) {
   const earliest = Number.isFinite(filters.earliestStartTime) ? filters.earliestStartTime : 0;
   const latest = Number.isFinite(filters.latestStartTime) ? filters.latestStartTime : 24;
   return rows.filter(offer => {
-    const hour = Number(String(offer.departureAt || '').slice(11, 13));
+    const time = String(offer.departureAt || '').slice(11, 16);
+    const hour = Number(time.slice(0, 2)) + Number(time.slice(3, 5)) / 60;
     if (Number.isFinite(hour) && (hour < earliest || hour >= latest)) return false;
     return !flags.length || flags.some(flag => matchesTrainFlag(offer, flag, naming));
   });
@@ -162,10 +151,12 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const startDate = date(input.startDate);
   const hasReturnDate = input.returnDate !== undefined && input.returnDate !== null && input.returnDate !== '';
   const requestedDays = input.days === undefined || input.days === null ? null : days(input.days);
-  if (!hasReturnDate && requestedDays === null) throw new Error('天数无效');
-  const returnDate = hasReturnDate ? date(input.returnDate) : addDays(startDate, requestedDays - 1);
-  if (returnDate < startDate) throw new Error('返程日期不能早于出发日期');
-  const spanDays = Math.round((Date.parse(`${returnDate}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86400000) + 1;
+  const oneWay = optionalBool(input.oneWay, '单程') ?? (!hasReturnDate && requestedDays === null);
+  if (oneWay && hasReturnDate) throw new Error('单程不应指定返程日期');
+  if (!oneWay && !hasReturnDate && requestedDays === null) throw new Error('需要天数或返程日期');
+  const returnDate = oneWay ? null : hasReturnDate ? date(input.returnDate) : addDays(startDate, requestedDays - 1);
+  if (returnDate && returnDate < startDate) throw new Error('返程日期不能早于出发日期');
+  const spanDays = oneWay ? 1 : Math.round((Date.parse(`${returnDate}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86400000) + 1;
   const priorities = input.priorities ?? {};
   if (typeof priorities !== 'object' || Array.isArray(priorities)) throw new Error('优先级格式无效');
   const kinds = travelTypes(input.travelTypes);
@@ -174,12 +165,13 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const sortReverse = optionalBool(input.sortReverse, '排序方向') === true;
   const flags = normalizeTrainFlags(input.trainFilterFlags);
   const naming = resolveTrainNaming(startDate, input.trainNaming);
-  const supported = upstreamTrainFlags(flags, naming);
+  const filtersFor = day => {
+    const naming = resolveTrainNaming(day, input.trainNaming);
+    const upstreamFlags = upstreamTrainFlags(flags, naming);
+    return { ...trainFilters, trainFilterFlags: flags, naming, upstreamFlags,
+      clientOnly: flags.split('').some(flag => !upstreamFlags.includes(flag)) || (naming === 'next' && flags.includes('G')) };
+  };
   const trainFilters = {
-    trainFilterFlags: flags,
-    naming,
-    upstreamFlags: supported,
-    clientOnly: flags.split('').some(flag => !supported.includes(flag)) || (naming === 'next' && flags.includes('G')),
     earliestStartTime: optionalHour(input.earliestStartTime, '最早出发时间'),
     latestStartTime: optionalHour(input.latestStartTime, '最迟出发时间'),
     middleStation: input.middleStation ? city(input.middleStation, '换乘站') : '',
@@ -188,10 +180,14 @@ export async function searchTransport(input, credentials = {}, providers = creat
   };
   if (trainFilters.earliestStartTime !== null && trainFilters.latestStartTime !== null
     && trainFilters.earliestStartTime >= trainFilters.latestStartTime) throw new Error('出发时间范围无效');
+  const selected = input.sources;
+  if (selected !== undefined && (!Array.isArray(selected) || !selected.length ||
+    !selected.every(source => ['flyai', 'tuniu', 'duffel', 'rail12306'].includes(source)))) throw new Error('交通数据源无效');
+  const useSource = provider => !selected || selected.includes(provider);
   const status = providers.providerAvailability();
   const directions = [
     { direction: 'outbound', from: originCity, to: destination, day: startDate },
-    { direction: 'return', from: destination, to: originCity, day: returnDate },
+    ...(oneWay ? [] : [{ direction: 'return', from: destination, to: originCity, day: returnDate }]),
   ];
   const toTask = (source, direction) => ({ ...source, ...direction, key: `${source.provider}.${source.kind}.${direction.direction}` });
 
@@ -199,24 +195,29 @@ export async function searchTransport(input, credentials = {}, providers = creat
     { provider: 'flyai', kind: 'flight', fn: providers.searchFlyaiTransport },
     { provider: 'tuniu', kind: 'flight', fn: providers.searchTuniuTransport },
     { provider: 'duffel', kind: 'flight', fn: (_kind, from, to, day) => providers.searchDuffelFlights(from, to, day) },
-  ].filter(source => kinds.includes('flight') && typeof source.fn === 'function' && status[source.provider]?.configured)
+  ].filter(source => kinds.includes('flight') && typeof source.fn === 'function' && status[source.provider]?.configured && useSource(source.provider))
     .sort((a, b) => priorityRank(priorities.flights, a.provider) - priorityRank(priorities.flights, b.provider));
 
   // 火车只在 12306 不可用（未配置或查询失败）时，才回退飞猪/途牛。
   const trainFallbacks = [
     { provider: 'flyai', kind: 'train', fn: providers.searchFlyaiTransport },
     { provider: 'tuniu', kind: 'train', fn: providers.searchTuniuTransport },
-  ].filter(source => kinds.includes('train') && typeof source.fn === 'function' && status[source.provider]?.configured)
+  ].filter(source => kinds.includes('train') && typeof source.fn === 'function' && status[source.provider]?.configured && useSource(source.provider))
     .sort((a, b) => priorityRank(priorities.trains, a.provider) - priorityRank(priorities.trains, b.provider));
 
-  const railConfigured = kinds.includes('train') && typeof providers.searchRailTickets === 'function' && status.rail12306?.configured;
-  const railSource = { provider: 'rail12306', kind: 'train', fn: (_kind, from, to, day) => providers.searchRailTickets(from, to, day, trainFilters) };
+  const railConfigured = kinds.includes('train') && typeof providers.searchRailTickets === 'function' && status.rail12306?.configured && useSource('rail12306');
+  const railSource = { provider: 'rail12306', kind: 'train', fn: (_kind, from, to, day) => providers.searchRailTickets(from, to, day, filtersFor(day)) };
 
   const primaryTasks = [
     ...flightSources.flatMap(source => directions.map(direction => toTask(source, direction))),
     ...(railConfigured ? directions.map(direction => toTask(railSource, direction)) : []),
+    ...(selected ? trainFallbacks.flatMap(source => directions.map(direction => toTask(source, direction))) : []),
   ];
 
+  const warnings = new Set();
+  for (const name of selected || []) {
+    if (!status[name]?.configured) warnings.add(`${name} 未配置，无法查询`);
+  }
   const results = new Map();
   async function runTasks(tasks) {
     let cursor = 0;
@@ -225,8 +226,10 @@ export async function searchTransport(input, credentials = {}, providers = creat
         const task = tasks[cursor++];
         const startedAt = performance.now();
         try {
-          const offers = validOffers(await task.fn(task.kind, task.from, task.to, task.day)).map(withDuration);
-          results.set(task.key, { offers: task.kind === 'train' ? filterTrains(offers, trainFilters) : offers,
+          const rows = validOffers(await task.fn(task.kind, task.from, task.to, task.day));
+          const offers = rows.filter(offer => offer.departureAt.slice(0, 10) === task.day).map(withDuration);
+          if (offers.length !== rows.length) warnings.add(`${status[task.provider].label} 返回了其他出发日期的结果，已排除`);
+          results.set(task.key, { offers: task.kind === 'train' ? filterTrains(offers, filtersFor(task.day)) : offers,
             elapsedMs: Math.round(performance.now() - startedAt) });
         } catch (error) {
           results.set(task.key, { error: String(error?.message || '查询失败').slice(0, 160),
@@ -240,7 +243,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
 
   const fallbackTasks = [];
   const railFailed = [];
-  if (kinds.includes('train')) {
+  if (!selected && kinds.includes('train')) {
     for (const direction of directions) {
       const key = `${railSource.provider}.${railSource.kind}.${direction.direction}`;
       if (!railConfigured || results.get(key)?.error) {
@@ -252,10 +255,13 @@ export async function searchTransport(input, credentials = {}, providers = creat
   await runTasks(fallbackTasks);
 
   const executed = [...primaryTasks, ...fallbackTasks];
-  const output = { ok: true,
+  const ok = executed.some(task => !results.get(task.key)?.error);
+  if (!ok) warnings.add('没有可用的数据源或查询均失败，不能推断为无票');
+  const output = { ok,
     query: { originCity, destination, startDate, days: spanDays, returnDate, trainNaming: naming,
+      ...(selected ? { sources: selected } : {}), ...(oneWay ? { oneWay } : {}),
       ...(input.travelTypes !== undefined ? { travelTypes: kinds } : {}),
-      ...(trainFilters.trainFilterFlags ? { trainFilterFlags: trainFilters.trainFilterFlags } : {}),
+      ...(flags ? { trainFilterFlags: flags } : {}),
       ...(trainFilters.earliestStartTime !== null ? { earliestStartTime: trainFilters.earliestStartTime } : {}),
       ...(trainFilters.latestStartTime !== null ? { latestStartTime: trainFilters.latestStartTime } : {}),
       ...(trainFilters.middleStation ? { middleStation: trainFilters.middleStation } : {}),
@@ -266,7 +272,6 @@ export async function searchTransport(input, credentials = {}, providers = creat
     outboundFlights: [], returnFlights: [], outboundTrains: [], returnTrains: [],
     providerStatus: status, warnings: [] };
 
-  const warnings = new Set();
   for (const task of executed) {
     const result = results.get(task.key);
     if (!result) continue;
@@ -280,6 +285,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
       const field = `${task.direction}${task.kind === 'flight' ? 'Flights' : 'Trains'}`;
       const rank = priorityRank(task.kind === 'train' ? priorities.trains : priorities.flights, task.provider);
       output[field].push(...result.offers.map(offer => ({ ...offer, sourceId: task.provider,
+        ...(task.kind === 'train' && !offer.stops ? { trainCategory: trainCategory(offer.trainNumber, task.day) } : {}),
         ...(rank < 99 ? { priorityRank: rank } : {}) })));
     }
   }

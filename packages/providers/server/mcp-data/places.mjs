@@ -1,3 +1,4 @@
+import { price } from '../ota/normalize.mjs';
 import { runCli } from '../ota/run-cli.mjs';
 import { city } from './validation.mjs';
 
@@ -7,13 +8,14 @@ const httpUrl = value => typeof value === 'string' && /^https:\/\//.test(value) 
 function ticketOf(row) {
   const info = row?.ticketInfo;
   if (!info || typeof info !== 'object') return null;
-  const amount = Number(info.price);
+  const amount = price(info.price);
   const priced = Number.isFinite(amount) && amount >= 0;
   if (!info.ticketName && !priced) return null;
   return {
     productName: info.ticketName ? String(info.ticketName) : null,
     price: priced ? amount : null,
     currency: priced ? 'CNY' : null,
+    priceComplete: false, priceBasis: '地点搜索参考价，须核实游玩日期',
     priceDate: info.priceDate ? String(info.priceDate) : null,
   };
 }
@@ -38,5 +40,5 @@ export async function searchPlaces(input, credentials = {}, runner = runCli) {
     if (ticket) place.ticket = ticket;
     return [place];
   });
-  return { ok: true, query: { city: name, ...(keyword ? { keyword } : {}) }, count: places.length, places, source: '飞猪 Docker MCP' };
+  return { ok: true, query: { city: name, ...(keyword ? { keyword } : {}) }, count: places.length, places, source: '飞猪 FlyAI' };
 }
