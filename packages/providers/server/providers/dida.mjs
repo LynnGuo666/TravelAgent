@@ -1,5 +1,6 @@
 import { price as amount } from '../ota/normalize.mjs';
 import { controllerFor } from './http-client.mjs';
+import { parseCoordinate, parseCoordinateSystem } from './coordinates.mjs';
 import { recordUsage } from './usage.mjs';
 import { parseMcpResponse } from '../mcp-response.mjs';
 import { assertQuota } from '../quota.mjs';
@@ -36,15 +37,20 @@ function normalizePrice(input, stayNights) {
 // 响应 schema 于 2026-09-28 用正式 token 实测（searchHotels）：
 // { success, code, message, hotelInformationList: [{ hotelId, name, address, latitude, longitude,
 //   starRating, price: { hasPrice, currency, lowestPrice, message }, bookingUrl, imageUrl, ... }] }
-export function normalizeDidaHotels(items, stayNights = 1) {
-  return (Array.isArray(items) ? items : []).filter(hotel => hotel && typeof hotel === 'object').map((hotel, index) => {
+export function normalizeDidaHotels(items, stayNights = 1, defaultSystem = 'WGS-84') {
+  return (Array.isArray(items) ? items : []).filter(hotel => hotel && typeof hotel === 'object' && !Array.isArray(hotel)).map((hotel, index) => {
+    // RollingGo documents searchHotels.hotelInformationList coordinates as WGS-84.
+    // Never label unknown explicit metadata or half a pair as a verified location.
+    const point = parseCoordinate(hotel.latitude, hotel.longitude);
+    const coordinateSystem = point && parseCoordinateSystem(hotel.coordinateSystem ?? defaultSystem);
+
     return {
       id: String(hotel.hotelId ?? `dida-${index}`),
       provider: '道旅',
       name: String(hotel.name || '未命名酒店'),
       address: String(hotel.address || ''),
-      lat: Number(hotel.latitude) || null,
-      lng: Number(hotel.longitude) || null,
+      ...(point ?? { lat: null, lng: null }),
+      ...(coordinateSystem ? { coordinateSystem } : {}),
       starRating: Number(hotel.starRating) || null,
       ...normalizePrice(hotel.price ?? {}, stayNights),
       rating: Number(hotel.starRating) || null,
@@ -86,7 +92,7 @@ export async function searchDidaHotels(city, area, startDate, stayNights, budget
       : await (await import('../../deploy/dida-mcp/server.mjs')).searchHotels(input, key, controllerFor(14000));
     if (payload?.success === false) throw new Error(`道旅查询失败：${String(payload.message || '未知错误').slice(0, 120)}`);
     if (!Array.isArray(payload?.hotelInformationList)) throw new Error('道旅酒店结果缺少列表');
-    const hotels = normalizeDidaHotels(payload.hotelInformationList, stayNights)
+    const hotels = normalizeDidaHotels(payload.hotelInformationList, stayNights, payload.coordinateSystem)
       .map(hotel => ({ ...hotel, checkInDate: startDate }));
     recordUsage('dida', { ok: true, ms: Date.now() - startedAt, count: hotels.length });
     return hotels;
