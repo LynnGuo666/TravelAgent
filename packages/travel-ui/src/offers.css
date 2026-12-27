@@ -28,15 +28,16 @@
 /* The card itself is not a button. A radio changes the choice and the
    neighbouring disclosure and map links work in read-only previews too. */
 .tj-options { display: grid; gap: 10px; }
+.tj-options:has(> [data-compact]) { gap: 5px; }
 /* Skip offscreen layout without removing any fares from native radio navigation,
    find-in-page or print. Remember actual heights once a card has been shown. */
 @media screen {
   .tj-options[data-long-list] > .tj-option {
     content-visibility: auto;
-    contain-intrinsic-block-size: auto 166px;
+    contain-intrinsic-block-size: auto 102px;
   }
   @container blocks (min-width: 600px) {
-    .tj-options[data-long-list] > .tj-option { contain-intrinsic-block-size: auto 108px; }
+    .tj-options[data-long-list] > .tj-option { contain-intrinsic-block-size: auto 66px; }
   }
 }
 .tj-option {
@@ -220,6 +221,119 @@
   .tj-option-body { grid-template-columns: minmax(0, 1fr); }
   .tj-price, .tj-no-price { grid-column: 1; grid-row: auto; text-align: left; }
   .tj-price small { display: inline; margin-left: 5px; }
+}
+/* A timetable has its own rhythm. The radio and its disclosure are separate
+   controls. Expanded content always spans the full card. */
+.tj-option[data-compact] {
+  --gutter: 12px;
+  --indent: 38px;
+  border-radius: 11px;
+}
+.tj-option[data-compact] .tj-option-pick {
+  padding: 9px var(--gutter);
+  gap: 8px;
+  align-items: center;
+}
+.tj-option[data-compact] .tj-radio { margin: 0; width: 17px; height: 17px; }
+.tj-option[data-compact] .tj-option-body {
+  gap: 1px 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  line-height: 1.4;
+}
+.tj-option[data-compact] .tj-offer-name { gap: 1px 7px; grid-column: 1; }
+.tj-option[data-compact] .tj-offer-name strong { line-height: 1.35; }
+.tj-option[data-compact] .tj-offer-name .tj-change { color: var(--tj-ink); font-weight: 550; }
+.tj-option[data-compact] .tj-fare { grid-column: 1; grid-row: 2; font-size: 12px; line-height: 1.45; }
+.tj-option[data-compact] .tj-price {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  column-gap: 4px;
+  max-width: 132px;
+}
+.tj-option[data-compact] .tj-price strong { font-size: 17px; }
+.tj-option[data-compact] .tj-price .tj-verify { flex-basis: 100%; }
+.tj-option[data-compact] .tj-journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  margin: 0;
+}
+.tj-option[data-compact] .tj-journey b { font-size: 18px; line-height: 1.3; }
+.tj-option[data-compact] .tj-journey > span { font-size: 13px; }
+.tj-option[data-compact] .tj-journey svg { width: 16px; }
+.tj-option[data-compact] .tj-option-links { display: block; padding: 0; }
+.tj-option[data-compact] .tj-option-links summary {
+  position: absolute;
+  right: 5px;
+  justify-content: center;
+  padding-inline: 7px;
+  min-width: 44px;
+  min-height: 42px;
+  border-radius: 8px;
+}
+.tj-option[data-compact] .tj-option-links summary:hover { background: var(--tj-tint); }
+.tj-option[data-compact] .tj-offer-detail {
+  padding: 10px 0 12px;
+  margin-inline: var(--indent) var(--gutter);
+  font-size: 13px;
+}
+.tj-unavailable > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding-inline: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  color: var(--tj-muted);
+}
+.tj-unavailable > summary::-webkit-details-marker { display: none; }
+.tj-unavailable[open] > summary svg { transform: rotate(180deg); }
+.tj-option[data-unavailable] .tj-radio { border-style: dashed; }
+@container blocks (min-width: 600px) {
+  .tj-option[data-compact] .tj-option-pick:has(+ .tj-option-links) { padding-right: 72px; }
+  .tj-option[data-compact]:has(.tj-segments) .tj-option-pick { padding-right: 92px; }
+  .tj-option[data-compact] .tj-option-body:has(.tj-journey) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(200px, 1fr) clamp(90px, 13cqi, 130px);
+    align-items: center;
+    min-height: 44px;
+  }
+  .tj-option[data-compact] .tj-option-body:has(.tj-fare) .tj-offer-name { align-self: end; }
+  .tj-option[data-compact] .tj-fare { align-self: start; }
+  .tj-option[data-compact] .tj-option-body:has(.tj-journey) :is(.tj-price, .tj-no-price, .tj-journey) {
+    grid-row: 1 / span 2;
+  }
+  .tj-option[data-compact] .tj-option-body:not(:has(.tj-fare)) .tj-offer-name { grid-row: 1 / span 2; }
+  .tj-option[data-compact] .tj-option-links summary { top: 10px; }
+}
+@container blocks (max-width: 599.99px) {
+  .tj-option[data-compact] { --gutter: 9px; --indent: 12px; }
+  .tj-option[data-compact] .tj-option-pick { gap: 6px; align-items: flex-start; }
+  .tj-option[data-compact] .tj-radio { margin-top: 2px; }
+  .tj-option[data-compact] .tj-option-body { column-gap: 5px; }
+  .tj-option[data-compact] .tj-journey {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    width: min(285px, 100%);
+    margin-top: 3px;
+    justify-items: start;
+    text-align: left;
+  }
+  .tj-option[data-compact]:has(.tj-option-links) .tj-journey { width: min(285px, calc(100% - 63px)); }
+  .tj-option[data-compact]:has(.tj-segments) .tj-journey { width: min(285px, calc(100% - 80px)); }
+  .tj-option[data-compact] .tj-option-links { position: relative; }
+  .tj-option[data-compact] .tj-option-links summary { bottom: calc(100% + 6px); right: 1px; }
+  .tj-option[data-compact] .tj-price { max-width: 90px; }
+  .tj-option[data-compact] :is(.tj-price, .tj-no-price) { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+  .tj-option[data-compact] .tj-price small { margin: 0; }
+  .tj-option[data-compact] .tj-journey > span { font-size: 12px; }
+  .tj-option[data-compact] .tj-journey b { font-size: 17px; }
+  .tj-option[data-compact] .tj-journey small { font-size: 11px; }
 }
 @media print {
   .tj-order, .tj-order-menu { display: none; }
