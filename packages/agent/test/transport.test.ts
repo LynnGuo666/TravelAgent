@@ -21,6 +21,17 @@ function group(id: string, ...refs: string[]) {
 const page = { title: '京沪差旅', reply: '已查到可选班次' }
 
 describe('交通凭据', () => {
+  it('收尾摘要始终标明出发和到达，即使票源只提供一个时间', () => {
+    const book = new EvidenceBook()
+    book.collect('travel_search_transport', query, {
+      outboundFlights: [flight, { ...flight, flightNumber: 'MU2', arrivalAt: '2027-01-05T10:10:00' }],
+    })
+    expect(book.snapshot()[0]?.sample.map(row => row.route)).toEqual(expect.arrayContaining([
+      'PEK 出发 2027-01-05T08:00:00 SHA',
+      'PEK 出发 2027-01-05T08:00:00 SHA 到达 2027-01-05T10:10:00',
+    ]))
+  })
+
   it('不把未查询的渠道列为失败来源，保留实际失败和点名但未配置的来源', () => {
     const book = new EvidenceBook()
     const output = {

@@ -188,7 +188,9 @@ function view({ ref, option, kind, alternateSeats }: Entry) {
 
 function brief({ ref, kind, option: o }: Entry) {
   const q = o.quote
-  const route = [o.origin, o.departureAt, o.destination, o.arrivalAt].filter(Boolean).join(' ')
+  // Keep the direction explicit even when a supplier omits one endpoint or time.
+  const route = [o.origin, o.departureAt && '出发 ' + o.departureAt,
+    o.destination, o.arrivalAt && '到达 ' + o.arrivalAt].filter(Boolean).join(' ')
   return {
     ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
     transportMode: o.transportMode, durationMinutes: o.durationMinutes,
