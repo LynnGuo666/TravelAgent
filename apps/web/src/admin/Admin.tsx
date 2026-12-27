@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Button, Chip, Input } from '@heroui/react'
 import { ChartNoAxesColumn, CircleCheck, Database, LogOut, RefreshCw, ScanSearch } from 'lucide-react'
 import type { AdminOverview, SourcePolicy } from '@travel/domain'
 import { Brand, Notice, Spinner } from '../primitives'
@@ -48,10 +49,15 @@ export default function Admin() {
         setDraft(undefined)
         setLogin(status === 401)
         setPage('overview')
-        if (status === 404) setError('管理功能尚未开启。请在服务端配置 TRAVEL_ADMIN_PASSWORD 后重试。')
+        if (status === 404) setError('管理功能未开启。请配置 TRAVEL_ADMIN_PASSWORD。')
         else if (action === 'login') setError('管理口令有误，请重新输入。')
         else if (action !== 'read') setError('管理会话已过期，请重新登录。')
-      } else if (status === 429) setError('请求过于频繁，请稍后再试。')
+      } else if (status === 429)
+        setError(
+          action === 'diagnose'
+            ? '自检正在运行或距上次启动不足 30 秒，请稍后再试。'
+            : '请求过于频繁，请稍后再试。',
+        )
       else if (action === 'logout') setError('退出失败，请检查网络并重试。')
       else if (action === 'save') setError('未能确认设置是否已保存，请核对服务端配置后重试。')
       else setError('管理请求未完成，请检查服务状态和网络后重试。')
@@ -140,7 +146,7 @@ export default function Admin() {
       setData(result.data)
       setReport(undefined)
       setDraft(undefined)
-      if (result.conflict) setError('设置已在别处更改。本次未保存，已加载最新配置，请核对后重试。')
+      if (result.conflict) setError('设置已在别处更改。本次未保存，请核对最新配置后重试。')
       else setSaved(credentials ? '已更新凭据设置' : '已保存数据源设置')
     })
   }
@@ -151,34 +157,31 @@ export default function Admin() {
         <Brand />
         <h1>服务管理</h1>
         {login ? (
-          <>
-            <p>请使用独立的管理口令登录。</p>
-            <form onSubmit={signIn} autoComplete="off">
-              <label className="field">
-                管理口令
-                <input
-                  name="key"
-                  type="password"
-                  required
-                  autoComplete="off"
-                  disabled={!!busy}
-                  placeholder="请输入管理口令"
-                />
-              </label>
-              {error && <Notice>{error}</Notice>}
-              <button type="submit" className="button primary" disabled={!!busy}>
-                {busy && <Spinner />}登录管理后台
-              </button>
-            </form>
-          </>
+          <form onSubmit={signIn} autoComplete="off">
+            <Input
+              name="key"
+              label="管理口令"
+              type="password"
+              isRequired
+              variant="bordered"
+              color="primary"
+              autoComplete="off"
+              isDisabled={!!busy}
+              classNames={{ input: 'text-base' }}
+            />
+            {error && <Notice>{error}</Notice>}
+            <Button type="submit" color="primary" fullWidth isLoading={!!busy}>
+              登录管理后台
+            </Button>
+          </form>
         ) : busy ? (
           <Spinner />
         ) : (
           <>
             <Notice>{error}</Notice>
-            <button type="button" className="button secondary" onClick={() => void run('read', read)}>
+            <Button type="button" variant="flat" color="primary" onPress={() => void run('read', read)}>
               重试
-            </button>
+            </Button>
           </>
         )}
       </main>
@@ -188,52 +191,66 @@ export default function Admin() {
     <main className="admin">
       <header>
         <Brand compact />
-        <button
+        <Button
           type="button"
-          className="button"
-          disabled={!!busy || !!draft}
-          onClick={() => void run('read', read)}
+          color="primary"
+          variant="light"
+          isLoading={busy === 'read'}
+          isDisabled={!!busy || !!draft}
+          onPress={() => void run('read', read)}
+          startContent={<RefreshCw size={16} />}
         >
-          {busy === 'read' ? <Spinner /> : <RefreshCw size={16} />}刷新
-        </button>
-        <button
+          刷新
+        </Button>
+        <Button
           type="button"
-          className="button secondary"
-          disabled={!!busy && busy !== 'diagnose'}
-          onClick={signOut}
+          color="primary"
+          variant="flat"
+          isDisabled={!!busy && busy !== 'diagnose'}
+          onPress={signOut}
+          startContent={<LogOut size={16} />}
         >
-          <LogOut size={16} />
           退出管理
-        </button>
+        </Button>
       </header>
       <div className="admin-title">
         <h1>服务管理</h1>
-        <span className={data.aiConfigured ? '' : 'admin-warning'}>
+        <Chip size="sm" variant="flat" color={data.aiConfigured ? 'primary' : 'secondary'}>
           {data.aiConfigured ? 'AI 已配置' : 'AI 未配置'}
-        </span>
-        <span>{data.remote ? '远程网关' : '本地数据源'}</span>
+        </Chip>
+        <Chip size="sm" variant="flat">
+          {data.remote ? '远程网关' : '本地数据源'}
+        </Chip>
       </div>
       <nav aria-label="管理功能">
         {sections.map(([id, label, Icon]) => (
-          <button
+          <Button
             type="button"
             key={id}
-            disabled={busy === 'save'}
+            variant="light"
+            radius="none"
+            isDisabled={busy === 'save'}
             aria-current={page === id ? 'page' : undefined}
-            onClick={() => setPage(id)}
+            onPress={() => setPage(id)}
+            startContent={<Icon size={17} />}
           >
-            <Icon size={17} />
             {label}
-          </button>
+          </Button>
         ))}
       </nav>
       {error && <Notice>{error}</Notice>}
       {draft && page !== 'sources' && (
         <Notice>
-          数据源设置尚未保存。
-          <button type="button" onClick={() => setPage('sources')}>
+          数据源设置未保存
+          <Button
+            type="button"
+            size="sm"
+            variant="light"
+            color="secondary"
+            onPress={() => setPage('sources')}
+          >
             返回编辑
-          </button>
+          </Button>
         </Notice>
       )}
       {page === 'overview' && <Overview data={data} />}

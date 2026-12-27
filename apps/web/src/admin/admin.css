@@ -1,15 +1,13 @@
-.admin-login form { margin-top: 16px; width: min(100%, 350px); text-align: left; }
-.admin-login button.primary { width: 100%; min-height: 46px; margin-top: 10px; }
+.admin-login form { display: grid; gap: 16px; margin-top: 12px; width: min(100%, 350px); text-align: left; }
+.admin-login form button { min-height: 46px; }
 .admin { width: min(1080px, 92%); margin-inline: auto; padding: 25px 0 max(52px, env(safe-area-inset-bottom)); }
 .admin > header, .admin-title, .admin > nav, .admin-section h2 { display: flex; align-items: center; gap: 10px; }
 .admin .brand { margin-right: auto; }
-.admin-title { margin-top: 48px; flex-wrap: wrap; }
+.admin-title { margin-top: 36px; flex-wrap: wrap; }
 .admin-title h1 { font: bold clamp(30px, 4vw, 42px)/1.3 var(--serif); color: var(--pine); margin-right: 8px; }
-.admin-title span { background: var(--tint); border-radius: 40px; color: var(--pine); padding: 4px 11px; font-size: 13px; }
 .admin .admin-warning, .admin-section h3.admin-warning { color: var(--amber); }
-.admin-title span.admin-warning { background: #fff0e6; }
-.admin > nav { color: var(--muted); margin: 22px 0 24px; border-bottom: 1px solid var(--line); gap: 24px; }
-.admin > nav button { border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 7px; min-height: 48px; font-size: 15px; }
+.admin > nav { margin: 16px 0 22px; border-bottom: 1px solid var(--line); gap: 24px; }
+.admin > nav button { color: var(--muted); padding-inline: 0; min-width: 0; border-bottom: 2px solid transparent; gap: 7px; min-height: 48px; font-size: 15px; }
 .admin > nav [aria-current], .admin > nav button:hover { color: var(--pine); border-color: var(--pine); }
 .admin > nav [aria-current] { font-weight: 600; }
 .admin > .notice { margin-bottom: 18px; }
@@ -19,8 +17,8 @@
 .admin-overview { display: grid; gap: 18px; grid-template-columns: 1.55fr 1fr; align-items: start; }
 .admin-section { background: white; border-radius: 18px; border: 1px solid var(--line); padding: 24px 26px; min-width: 0; }
 .admin-section h2 { font: bold 22px/1.4 var(--serif); color: var(--pine); }
-.admin-extended { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; margin-block: 18px; }
-.admin-extended input { width: 17px; height: 17px; margin: 2px 0; accent-color: var(--pine); flex: none; }
+.admin-probes { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
+.admin-extended { max-width: 100%; }
 .admin-extended small { display: block; font-size: 13px; margin-top: 3px; color: var(--muted); }
 .admin-section h2 small { margin-left: auto; font: 400 14px/1.5 -apple-system, sans-serif; color: var(--muted); }
 .admin-section p { color: var(--muted); font-size: 14px; margin: 6px 0 20px; }
@@ -34,8 +32,15 @@
 .admin-usage tbody :is(th, td) { padding: 13px 0; overflow-wrap: anywhere; }
 .admin-usage span { display: block; margin-top: 6px; background: var(--tint); }
 .admin-usage i { display: block; height: 4px; border-radius: 4px; background: #638873; }
-.admin-activity, .admin-report { padding: 0; list-style: none; font-size: 14px; }
+.admin-activity, .admin-report { padding: 0; list-style: none; font-size: 14px; margin-top: 16px; }
 .admin-activity li, .admin-report li { border-top: 1px solid var(--line); padding-block: 11px; overflow-wrap: anywhere; }
+.admin-report li { display: grid; grid-template-columns: 10em 5em 1fr; gap: 3px 12px; align-items: baseline; }
+.admin-report strong { font-weight: 550; }
+.admin-report :is(span, small), .admin-log { font-size: 13px; color: var(--muted); }
+.admin-report [data-status="有数据"] span { color: var(--pine); }
+.admin-report [data-status="不可用"] span { color: var(--amber); }
+.admin-log summary { width: fit-content; cursor: pointer; color: var(--pine); padding-block: 12px; }
+.admin-log p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; }
 .admin-activity li { display: flex; align-items: center; gap: 8px; }
 .admin-activity li::before { content: ""; width: 7px; height: 7px; background: #9ca7a1; border-radius: 50%; }
 .admin-activity [data-status="failed"]::before { background: var(--amber); }
@@ -48,15 +53,19 @@
   .admin-numbers { padding: 18px 20px; gap: 8px; }
   .admin-section { padding: 20px 18px; }
   .admin-title { margin-top: 30px; gap: 7px; }
-  .admin-title span { font-size: 12px; padding-inline: 8px; }
+  .admin > header button { padding-inline: 10px; min-width: 0; }
   .admin > nav { gap: 18px; margin: 16px 0; }
   .admin > nav button { font-size: 14px; gap: 4px; }
+  .admin-report li { grid-template-columns: 1fr auto; }
+  .admin-report small { grid-column: 1 / -1; }
 }
 @media (max-width: 500px) {
-  .admin-numbers { grid-template-columns: 1fr 1fr; gap: 16px; }
-  .admin-numbers > :first-child { grid-column: 1 / -1; padding-bottom: 14px; border-bottom: 1px solid #ffffff33; }
+  .admin-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 6px; }
+  .admin-numbers > :first-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid #ffffff33; }
   .admin-numbers dd { margin-top: 3px; }
+  .admin-numbers dt { font-size: 13px; }
   .admin-section h2 { font-size: 20px; }
+  .admin-probes button { width: 100%; }
 }
 .admin-sources { display: grid; gap: 18px; }
 .admin-providers { list-style: none; padding: 0; }
