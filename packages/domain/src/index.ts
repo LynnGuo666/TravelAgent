@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { checkLink, resolveTimeline } from './timeline.js'
+export { resolveTimeline } from './timeline.js'
 
 const id = z.string().min(1).max(180)
 const label = z.string().min(1).max(300)
@@ -57,6 +59,8 @@ export const BlockSchema = z.discriminatedUnion('type', [
     items: z
       .array(
         z.object({
+          choiceId: id.optional(),
+          conflict: note.optional(),
           time: z.string().max(40).optional(),
           title: label,
           note: note.optional(),
@@ -107,6 +111,13 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
     const path = ['blocks', index]
     if (ids.has(block.id)) fail([...path, 'id'], '行程块 ID 重复')
     ids.add(block.id)
+    if (block.type === 'timeline') {
+      block.items.forEach((item, i) => {
+        if (!item.choiceId) return
+        const problem = checkLink(page, block, item.choiceId)
+        if (problem) fail([...path, 'items', i, 'choiceId'], problem)
+      })
+    }
     if (block.type === 'choices') {
       const keys = new Set(block.options.map((o) => o.id))
       if (keys.size !== block.options.length) fail([...path, 'options'], '选项 ID 重复')
@@ -118,7 +129,11 @@ export const PageSchema = PageFields.superRefine((page, ctx) => {
   })
 })
 export function validatePage(page: unknown): Page {
-  return PageSchema.parse(page)
+  const parsed = PageSchema.parse(page)
+  for (const block of parsed.blocks) {
+    if (block.type === 'timeline') block.items = resolveTimeline(parsed, block)
+  }
+  return parsed
 }
 export { calculateBudget, type Budget } from './budget.js'
 export type Message = { role: 'user' | 'assistant'; content: string; createdAt: string }
