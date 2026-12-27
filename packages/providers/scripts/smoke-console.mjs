@@ -21,9 +21,13 @@ const sample = {
     offers: [{ id: 'sample', name: '杭州宋城', productName: '演出票', price: 458, currency: 'CNY',
       requestedDate: '2027-01-05', priceDate: '2027-01-15', startingPrice: true, priceComplete: false }],
   },
+  travel_map_reverse_geocode: { ok: true, provider: 'OpenStreetMap', coordinateSystem: 'WGS-84', address: '示例站点' },
+  travel_map_directions: { ok: true, provider: 'OpenStreetMap', coordinateSystem: 'WGS-84', mode: 'transit',
+    estimated: true, durationMinutes: 32, distanceMeters: null, warnings: ['输入坐标系未确认，请核对位置。'] },
   travel_trip_discover: { ok: false, available: false, tools: [], warnings: ['Trip.com 暂未开放所需搜索工具。'] },
 };
 const errors = [];
+const mapInputs = [];
 process.env.TRAVEL_MCP_TOKEN = 'console-local-check';
 let browser;
 try {
@@ -40,6 +44,7 @@ try {
     if (url.origin !== origin) return route.abort();
     if (url.pathname !== '/api/call') return route.continue();
     const { tool, args } = request.postDataJSON();
+    if (tool.startsWith('travel_map_')) mapInputs.push(args);
     assert.ok(sample[tool], 'Unexpected tool: ' + tool);
     assert.equal(request.headers().authorization, 'Bearer console-local-check');
     return route.fulfill({ json: { ok: true, tool, args, status: 200, tookMs: 20, responseBytes: 1024, json: sample[tool] } });
@@ -86,8 +91,36 @@ try {
     await tab(panel);
     await checkWidth(panel);
   }
+  await tab('地图');
+  const choose = async (id, name) => {
+    await page.locator('#' + id).click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await choose('mapAction', '逆地理编码');
+  await page.locator('#mapLat').fill('');
+  await submit();
+  await page.getByText(/请填写有效的纬度/).waitFor();
+  await page.locator('#mapLat').fill('22.539');
+  await choose('mapCoordinateSystem', 'WGS-84');
+  await choose('mapProvider', '高德');
+  await submit();
+  await page.getByText(/输入坐标系与供应商不匹配/).waitFor();
+  assert.equal(mapInputs.length, 0);
+  await choose('mapProvider', '自动选择');
+  await submit();
+  await text('示例站点');
+  assert.equal(mapInputs[0].coordinateSystem, 'WGS-84');
+  await choose('mapAction', '路线');
+  await choose('mapMode', '公交');
+  await submit();
+  await text('估算');
+  await text('输入坐标系未确认，请核对位置。');
+  assert.equal(mapInputs[1].coordinateSystem, undefined);
+  await checkWidth('路线');
+  await choose('mapAction', '逆地理编码');
+  assert.equal(await page.locator('#mapCoordinateSystem').innerText(), 'WGS-84');
   assert.deepEqual(errors, []);
-  console.log('Console: authentication, hotel totals, date-specific ticket warnings, mobile layout and Trip availability passed.');
+  console.log('Console: authentication, hotel totals, date-specific ticket warnings, map coordinates, mobile layout and Trip availability passed.');
 } finally {
   await browser?.close();
   server.close();
