@@ -171,3 +171,138 @@ it('实查采用管理页配置，停用的来源不会被探测，也不计入�
   expect(lines.join('\n')).toContain('道旅已由管理页覆盖')
   expect(lines.join('\n')).not.toContain(secret)
 })
+
+it('扩展自检核对票面口径、遮价、航班税费及步行耗时，不回传原文', async () => {
+  const transport = vi.fn(async (args: Record<string, unknown>) => {
+    const source = (args.sources as string[])[0]!
+    const common = { sourceId: source, departureAt: day + 'T09:00:00' }
+    const providerStatus = { [source]: { configured: true } }
+    if (args.destination === '北京')
+      return response({
+        providerStatus,
+        outboundFlights: [
+          {
+            ...common,
+            flightNumber: secret,
+            basePrice: 350,
+            taxAmount: 200,
+            totalPrice: 550,
+            currency: 'CNY',
+            priceComplete: source === 'tuniu',
+          },
+        ],
+      })
+    return response({
+      providerStatus,
+      outboundTrains: [
+        {
+          ...common,
+          trainNumber: secret,
+          priceComplete: false,
+          totalPrice: null,
+          priceMasked: source === 'flyai',
+        },
+      ],
+    })
+  })
+  const tickets = vi.fn(async () =>
+    response({
+      offers: [
+        {
+          name: secret,
+          placeId: 'sample',
+          requestedDate: day,
+          priceDate: '2027-01-15',
+          price: 458,
+          startingPrice: true,
+          priceComplete: false,
+          currency: 'CNY',
+        },
+      ],
+    }),
+  )
+  const report = await diagnose(
+    true,
+    [
+      fake('travel_search_transport', transport),
+      fake('travel_search_attractions', tickets),
+      fake('travel_map_search_places', async () =>
+        response({ coordinateSystem: 'WGS-84', places: [{ lat: 30, lng: 120 }] }),
+      ),
+      fake('travel_map_directions', async () =>
+        response({ mode: 'walking', coordinateSystem: 'WGS-84', distanceMeters: 1000, durationMinutes: 20 }),
+      ),
+    ],
+    now,
+    1000,
+    undefined,
+    true,
+  )
+  const text = report.lines.join('\n')
+  expect(text).toContain('隐藏票价 1 班')
+  expect(text).toContain('途牛航班　[有数据] 返回 1 班，其中完整报价 1 班')
+  expect(text).toContain('飞猪航班　[有数据] 返回 1 班，其中完整报价 0 班')
+  expect(text).toContain('指定日期完整报价 0 种')
+  expect(text).toContain('OSM 步行路线　[有数据]')
+  expect(text).toContain('OSM 地点搜索　[有数据]')
+  expect(text).not.toContain(secret)
+  expect(tickets).toHaveBeenCalledTimes(1)
+  expect(transport).toHaveBeenCalledTimes(5)
+  expect(JSON.stringify(transport.mock.calls)).not.toContain('duffel')
+})
+
+it('拒绝把错日实价、缺税费机票和估算路线标为通过', async () => {
+  const report = await diagnose(
+    true,
+    [
+      fake('travel_search_transport', async () =>
+        response({
+          providerStatus: { tuniu: { configured: true } },
+          outboundFlights: [
+            {
+              sourceId: 'tuniu',
+              departureAt: day + 'T11:00',
+              flightNumber: 'A0001',
+              basePrice: 40,
+              totalPrice: 40,
+              currency: 'CNY',
+              priceComplete: true,
+            },
+          ],
+        }),
+      ),
+      fake('travel_search_attractions', async () =>
+        response({
+          offers: [
+            {
+              name: '门票',
+              placeId: 'sample',
+              requestedDate: day,
+              priceDate: '2027-01-15',
+              price: 458,
+              priceComplete: true,
+              currency: 'CNY',
+            },
+          ],
+        }),
+      ),
+      fake('travel_map_directions', async () =>
+        response({
+          mode: 'walking',
+          coordinateSystem: 'WGS-84',
+          distanceMeters: 500,
+          durationMinutes: 11,
+          estimated: true,
+        }),
+      ),
+    ],
+    now,
+    1000,
+    { disabled: ['flyai'], overrides: [] },
+    true,
+  )
+  const text = report.lines.join('\n')
+  expect(text).toContain('飞猪航班　[已停用]')
+  for (const name of ['途牛航班', '景区门票', 'OSM 步行路线']) expect(text).toContain(name + '　[不可用]')
+  expect(report.ok).toBe(false)
+})

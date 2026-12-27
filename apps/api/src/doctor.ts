@@ -34,16 +34,18 @@ const counted = (count: number, detail: string): Finding => ({
   detail: count ? detail : '请求完成，样例未返回有效数据',
 })
 
-function rail(source: 'rail12306' | 'tuniu', date: string): Probe {
+function transport(source: 'rail12306' | 'tuniu' | 'flyai', date: string, flight = false): Probe {
+  const field = flight ? 'outboundFlights' : 'outboundTrains'
+  const name = source === 'flyai' ? '飞猪' : '途牛'
   return {
-    label: source === 'rail12306' ? '12306 直达' : '途牛火车',
+    label: source === 'rail12306' ? '12306 直达' : name + (flight ? '航班' : '火车'),
     sources: [source],
     tool: 'travel_search_transport',
     args: {
       originCity: '上海',
-      destination: '杭州',
+      destination: flight ? '北京' : '杭州',
       startDate: date,
-      travelTypes: ['train'],
+      travelTypes: [flight ? 'flight' : 'train'],
       sources: [source],
       oneWay: true,
       includeTransfers: false,
@@ -53,36 +55,135 @@ function rail(source: 'rail12306' | 'tuniu', date: string): Probe {
       if (!isRow(state)) return invalid()
       if (state.configured === false) return failed('服务端未配置该来源')
       if (data.ok !== true || state.error || state.partialError)
-        return failed('铁路查询失败，请检查来源服务或授权')
-      if (!Array.isArray(data.outboundTrains)) return invalid()
-      const rows = data.outboundTrains.filter(isRow)
+        return failed((flight ? '航班' : '铁路') + '查询失败，请检查来源服务或授权')
+      const offers = data[field]
+      if (!Array.isArray(offers)) return invalid()
+      const rows = offers.filter(isRow)
       if (
-        rows.length !== data.outboundTrains.length ||
+        rows.length !== offers.length ||
         rows.some(
           (r) =>
             r.sourceId !== source ||
             typeof r.departureAt !== 'string' ||
             !r.departureAt.startsWith(date + 'T') ||
-            !r.trainNumber,
+            !(flight ? r.flightNumber : r.trainNumber) ||
+            (r.priceComplete === true && !hasPrice(r)) ||
+            (flight && source === 'tuniu' && hasPrice(r) && !validTax(r)),
         )
       )
         return invalid()
-      const summary =
-        isRow(data.summary) && isRow(data.summary.outboundTrains) ? data.summary.outboundTrains : {}
-      const n = summary.count
+      const summary = isRow(data.summary) ? data.summary[field] : null
+      const n = isRow(summary) ? summary.count : null
       const count =
         typeof n === 'number' && Number.isSafeInteger(n) && n > rows.length ? '匹配 ' + n + ' 班，' : ''
+      const hidden = rows.filter((r) => r.totalPrice === null && r.priceMasked === true).length
       return counted(
         rows.length,
-        count + '返回 ' + rows.length + ' 班，其中完整报价 ' + rows.filter(hasPrice).length + ' 班',
+        count +
+          '返回 ' +
+          rows.length +
+          ' 班，其中完整报价 ' +
+          rows.filter(hasPrice).length +
+          ' 班' +
+          (hidden ? '，隐藏票价 ' + hidden + ' 班' : ''),
       )
     },
   }
 }
 
+function validTax(r: Row) {
+  const { basePrice, taxAmount, totalPrice } = r
+  return (
+    typeof basePrice === 'number' &&
+    basePrice >= 0 &&
+    typeof taxAmount === 'number' &&
+    taxAmount >= 0 &&
+    typeof totalPrice === 'number' &&
+    Math.round(basePrice * 100) + Math.round(taxAmount * 100) === Math.round(totalPrice * 100)
+  )
+}
+
+function additionalProbes(date: string): Probe[] {
+  return [
+    transport('flyai', date),
+    transport('tuniu', date, true),
+    transport('flyai', date, true),
+    {
+      label: '景区门票',
+      sources: ['flyai', 'tuniu'],
+      tool: 'travel_search_attractions',
+      args: { city: '杭州', places: [{ id: 'sample', name: '宋城', visitDate: date }] },
+      inspect(data) {
+        if (data.ok !== true) return failed('没有可用的门票来源或请求失败')
+        if (!Array.isArray(data.offers)) return invalid()
+        const offers = data.offers.filter(isRow)
+        if (
+          offers.length !== data.offers.length ||
+          offers.some(
+            (r) =>
+              r.requestedDate !== date ||
+              r.placeId !== 'sample' ||
+              !r.name ||
+              (r.priceComplete === true &&
+                (r.priceDate !== date || r.startingPrice || !hasPrice({ ...r, totalPrice: r.price }))),
+          )
+        )
+          return invalid()
+        const complete = offers.filter((r) => r.priceComplete === true).length
+        const partial = Array.isArray(data.warnings) && data.warnings.length
+        const detail =
+          '返回 ' + offers.length + ' 种，指定日期完整报价 ' + complete + ' 种，起价与待核价格不计入预算'
+        if (partial && !offers.length) return failed('部分来源查询未完成，未取得门票数据')
+        return counted(offers.length, detail + (partial ? '，部分结果受限' : ''))
+      },
+    },
+    {
+      label: 'OSM 地点搜索',
+      sources: ['osm'],
+      tool: 'travel_map_search_places',
+      args: { provider: 'osm', city: '杭州', query: '岳王庙', limit: 3 },
+      inspect(data) {
+        if (data.ok !== true || data.coordinateSystem !== 'WGS-84' || !Array.isArray(data.places))
+          return invalid()
+        const n = data.places.filter(isRow).filter(located).length
+        return counted(n, '返回 ' + n + ' 个有效坐标，WGS-84')
+      },
+    },
+    {
+      label: 'OSM 步行路线',
+      sources: ['osm'],
+      tool: 'travel_map_directions',
+      args: {
+        provider: 'osm',
+        mode: 'walking',
+        coordinateSystem: 'WGS-84',
+        origin: { lat: 30.25, lng: 120.13 },
+        destination: { lat: 30.25, lng: 120.14 },
+      },
+      inspect(data) {
+        const { distanceMeters, durationMinutes } = data
+        if (
+          data.ok !== true ||
+          data.mode !== 'walking' ||
+          data.coordinateSystem !== 'WGS-84' ||
+          data.estimated ||
+          typeof distanceMeters !== 'number' ||
+          !Number.isFinite(distanceMeters) ||
+          distanceMeters <= 0 ||
+          typeof durationMinutes !== 'number' ||
+          !Number.isFinite(durationMinutes) ||
+          durationMinutes <= 0
+        )
+          return invalid()
+        return counted(1, '返回步行距离和耗时，WGS-84')
+      },
+    },
+  ]
+}
+
 function probes(date: string): Probe[] {
   return [
-    rail('rail12306', date),
+    transport('rail12306', date),
     {
       label: '道旅酒店',
       sources: ['dida'],
@@ -115,7 +216,7 @@ function probes(date: string): Probe[] {
         return counted(count, '有坐标的地点 ' + count + ' 个')
       },
     },
-    rail('tuniu', date),
+    transport('tuniu', date),
     {
       label: '地图定位',
       sources: ['amap', 'mapkit', 'osm'],
@@ -199,6 +300,7 @@ export async function diagnose(
   now = Date.now(),
   timeoutMs = 45_000,
   active?: { overrides: string[]; disabled: string[] },
+  extended = false,
 ) {
   const env = process.env
   const remote = !!env.TRAVEL_MCP_BASE
@@ -243,6 +345,7 @@ export async function diagnose(
   }
   const date = new Date(now + 8 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10)
   const checks = probes(date)
+  if (extended) checks.push(...additionalProbes(date))
   const results: Finding[] = []
   const deadline = AbortSignal.timeout(timeoutMs)
   let next = 0
@@ -263,21 +366,22 @@ export async function diagnose(
     }),
   )
   lines.push('实查样例　北京时间 ' + date + ' 上海至杭州、杭州两晚及周边地点。未调用 Duffel。')
+  if (extended) lines.push('扩展样例　另查上海至北京航班、飞猪火车、宋城门票与杭州公开地点及步行路线。')
   checks.forEach(({ label }, i) => lines.push(label + '　[' + results[i].status + '] ' + results[i].detail))
   lines.push('只读查询只反映本次样例。无返回或服务未开放均不能推断售罄。')
   return { lines, ok: results.some((r) => r.status === '有数据') }
 }
 
-export async function diagnoseActive(store: Store, config: Settings) {
+export async function diagnoseActive(store: Store, config: Settings, extended = false) {
   const active = await loadSources(store, config.vault)
-  return diagnose(true, active.tools, Date.now(), 45_000, active)
+  return diagnose(true, active.tools, Date.now(), 45_000, active, extended)
 }
 
-async function liveReport() {
+async function liveReport(extended = false) {
   const config = settings()
   const store = await Store.open(config.database, config.base)
   try {
-    return await diagnoseActive(store, config)
+    return await diagnoseActive(store, config, extended)
   } finally {
     await store.close()
   }
@@ -285,13 +389,21 @@ async function liveReport() {
 
 if (import.meta.main) {
   try {
-    const { values } = parseArgs({ options: { live: { type: 'boolean', default: false } } })
+    const { values } = parseArgs({
+      options: {
+        live: { type: 'boolean', default: false },
+        extended: { type: 'boolean', default: false },
+      },
+    })
+    if (values.extended && !values.live) throw new Error('扩展查询须显式联网')
     loadModelKey()
-    const result = values.live ? await liveReport() : await diagnose(false)
+    const result = values.live ? await liveReport(values.extended) : await diagnose(false)
     console.log(result.lines.join('\n'))
     if (!result.ok) process.exitCode = 1
   } catch {
-    console.error('自检未启动。请核对数据库、凭据密钥、网关配置和用法 pnpm run doctor [--live]。')
+    console.error(
+      '自检未启动。请核对数据库、凭据密钥、网关配置和用法 pnpm run doctor [--live [--extended]]。',
+    )
     process.exitCode = 1
   }
 }

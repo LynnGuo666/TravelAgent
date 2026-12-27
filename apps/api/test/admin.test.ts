@@ -148,16 +148,16 @@ it('无凭据密钥可保存策略，远程网关拒绝本地修改', async () =
   expect(JSON.parse(text)).toMatchObject({ canSaveCredentials: false, remote: true })
   expect((await call('/admin/sources', 'PUT', { ...input, revision: 1 }, cookie)).status).toBe(409)
 })
-it('只读自检拒绝自定义参数，不探测停用项并限制频率', async () => {
+it.each([false, true])('只读自检拒绝自定义参数，不探测停用项并限制频率（扩展 %s）', async (extended) => {
   const cookie = await login()
   const input = { revision: 0, policy: { ...defaultSourcePolicy, disabled: [...sourceIds] } }
   expect((await call('/admin/sources', 'PUT', input, cookie)).status).toBe(200)
   expect((await call('/admin/diagnostics', 'POST', { url: secret }, cookie)).status).toBe(422)
-  const report = await call('/admin/diagnostics', 'POST', {}, cookie)
+  const report = await call('/admin/diagnostics', 'POST', extended ? { extended } : {}, cookie)
   expect(report.status).toBe(200)
   const text = await report.text()
   expect(text).not.toContain(secret)
-  expect(text.match(/已停用该来源/g)).toHaveLength(6)
+  expect(text.match(/已停用该来源/g)).toHaveLength(extended ? 12 : 6)
   expect((await db.management.overview()).usage).toEqual([])
   expect((await call('/admin/diagnostics', 'POST', {}, cookie)).status).toBe(429)
 })

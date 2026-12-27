@@ -131,13 +131,13 @@ export function adminApi(store: Store, config: Settings) {
   let running = false
   let nextAllowed = 0
   app.post('/diagnostics', async (c) => {
-    await body(c, z.strictObject({}))
+    const { extended } = await body(c, z.strictObject({ extended: z.boolean().optional() }))
     if (running || Date.now() < nextAllowed)
       throw new ServiceError(429, 'SLOW_DOWN', '已有自检在运行或刚刚完成，请稍后再试。')
     running = true
     nextAllowed = Date.now() + 30_000
     try {
-      return c.json(await diagnoseActive(store, config))
+      return c.json(await diagnoseActive(store, config, extended))
     } finally {
       running = false
     }
