@@ -18,8 +18,11 @@ export function flightTimeCorrections(prose: string, book: EvidenceBook, previou
   const times = new Map<string, { from: string; to: string } | null>()
   const prior = previous?.blocks.flatMap(b => b.type === 'choices' && b.kind === 'transport'
     ? b.options.filter(o => o.transportMode === 'flight') : []) ?? []
-  for (const flight of [...book.flights(), ...prior]) {
-    const number = code(flight.title)
+  const legs = [...book.flights(), ...prior].flatMap(o => o.flightSegments?.map(s => ({
+    flightNumber: s.flightNumber, departureAt: s.departureAt, arrivalAt: s.arrivalAt,
+  })) ?? [{ flightNumber: o.title, departureAt: o.departureAt, arrivalAt: o.arrivalAt }])
+  for (const flight of legs) {
+    const number = code(flight.flightNumber)
     const from = localMinute(flight.departureAt)
     const to = localMinute(flight.arrivalAt)
     const other = times.get(number)

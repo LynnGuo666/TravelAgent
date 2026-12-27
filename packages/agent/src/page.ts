@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { validatePage, type AgentResult, type Block, type Option, type Page, type Point } from '@travel/domain'
 import { lookupPoint, retainedStops } from './locations.js'
 import { cityName, type EvidenceBook } from './evidence.js'
+import { combineSeparateFlights } from './separate-flights.js'
 import { flightTimeCorrections } from './flight-times.js'
 
 // Prices belong in structured fields so changing a choice never leaves stale totals in prose.
@@ -16,6 +17,7 @@ const place = z.string().regex(/^(?:q\d+\.\d+(?:\.s\d+)?|p[1-9]\d{0,2}\.[1-9]\d{
 const shared = { id, title }
 const option = z.strictObject({
   id, ref: ref.optional(), title: title.optional(), subtitle: text.optional(),
+  separateRefs: z.array(ref).length(2).describe('只用于分开出票的同日两段国内直飞，按顺序给两个 ref。同一机场至少留两小时。供应商直接返回的中转用单个 ref。').optional(),
   description: text.describe('只补充有据可查的差异，如票种适用人群。班次默认省略，不复述时刻、余量或卡片已有的信息。').optional(),
   recommended: z.boolean().optional(),
   estimate: z.strictObject({
@@ -110,6 +112,24 @@ function resolveOption(
   book: EvidenceBook,
   now: string,
 ): Option {
+  if (item.separateRefs) {
+    if (kind !== 'transport' || item.ref || item.estimate) {
+      throw new DraftError('separateRefs 仅用于分开出票的两段机票，不能同时指定 ref 或 estimate')
+    }
+    const [first, second] = item.separateRefs.map(key => book.get(key))
+    if (!first?.directFlight || !second?.directFlight) {
+      throw new DraftError('分开出票需要本轮两个有完整航段信息的直飞 ref', 'invalid_ref')
+    }
+    try {
+      const option = combineSeparateFlights(first.option, second.option)
+      return {
+        ...option, id: item.id, description: item.description, recommended: item.recommended,
+        flightSegments: [{ ...first.directFlight, quote: first.option.quote }, { ...second.directFlight, quote: second.option.quote }],
+      }
+    } catch (error) {
+      throw new DraftError(error instanceof Error ? error.message : '两段不能衔接', 'invalid_connection')
+    }
+  }
   if (item.ref) {
     if (item.estimate) throw new DraftError('同一选项不能同时使用 ref 和 estimate')
     const record = book.get(item.ref)
@@ -174,7 +194,7 @@ function materialise(
     }
     case 'choices': {
       unique(input.options.map(item => item.id), '同一组的选项 id')
-      unique(input.options.flatMap(item => item.ref ? [item.ref] : []), '同一组的报价 ref')
+      unique(input.options.flatMap(item => item.ref ? [item.ref] : item.separateRefs ? [item.separateRefs.join('/')] : []), '同一组的报价 ref')
       const options = input.options.map(item => resolveOption(item, input.kind, book, now))
       const prior = previous?.type === 'choices' ? previous.selectedId : undefined
       const selectedId = input.selectedId
@@ -314,6 +334,12 @@ function checkDates(page: Page, edited: Set<string>) {
       if (b.kind === 'transport' && departure) {
         const route = o.origin && o.destination ? [o.origin, o.destination] : [o.title, o.departureAt]
         reserve(b.id, JSON.stringify(['transport', departure, ...route]))
+        if (o.transportMode === 'flight') {
+          const segments = o.flightSegments ?? [{ flightNumber: o.title, departureAt: o.departureAt }]
+          for (const leg of segments) {
+            if (leg.departureAt) reserve(b.id, JSON.stringify(['flight', leg.flightNumber, leg.departureAt]))
+          }
+        }
         // Station pairs can differ between alternatives, e.g. 北京南 → 上海虹桥 and PEK → SHA.
         if (o.transportLeg && q?.date === departure) {
           const { originCity, destinationCity } = o.transportLeg

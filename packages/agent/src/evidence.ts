@@ -1,8 +1,8 @@
-import { OptionSchema, PointSchema, type Option, type Point, type Quote } from '@travel/domain'
+import { FlightSegmentSchema, OptionSchema, PointSchema, type FlightSegment, type Option, type Point, type Quote } from '@travel/domain'
 
 type Row = Record<string, unknown>
 type Category = 'stay' | 'ticket' | 'transport' | 'place'
-type Evidence = { kind: Category; option: Option }
+type Evidence = { kind: Category; option: Option; directFlight?: FlightSegment }
 type Transport = Pick<Option, 'transportMode' | 'transportLeg'>
 type Entry = Evidence & {
   ref: string
@@ -136,14 +136,44 @@ function transportLeg(field: string, args: Row, parent: Row): Option['transportL
   return { originCity: from, destinationCity: to }
 }
 
+// Do not expose supplier-specific baggage, identifiers or free-form objects to the model.
+function flightSegments(row: Row) {
+  if (!Array.isArray(row.flightSegments) || !row.flightSegments.length) return []
+  if (row.flightSegments.length > 8) return
+  const segments: FlightSegment[] = []
+  for (const leg of row.flightSegments) {
+    if (!isRow(leg)) return
+    const parsed = FlightSegmentSchema.safeParse({
+      flightNumber: short(leg.flightNumber, 30),
+      origin: short(leg.departureAirport) || short(leg.departureCode),
+      destination: short(leg.arrivalAirport) || short(leg.arrivalCode),
+      departureAt: short(leg.departureAt, 50), arrivalAt: short(leg.arrivalAt, 50),
+      departureCode: short(leg.departureCode, 8) || undefined,
+      arrivalCode: short(leg.arrivalCode, 8) || undefined,
+      departureTerminal: short(leg.departureTerminal, 30) || undefined,
+      arrivalTerminal: short(leg.arrivalTerminal, 30) || undefined,
+    })
+    if (!parsed.success) return
+    segments.push(parsed.data)
+  }
+  if (segments[0]!.departureAt !== row.departureAt || segments.at(-1)!.arrivalAt !== row.arrivalAt) return
+  return segments
+}
+
 function asEvidence(
   kind: Category, field: string, row: Row, parent: Row, args: Row, observedAt: string, transport?: Transport,
 ): Evidence | undefined {
-  const title = kind === 'transport' ? short(row.trainNumber || row.flightNumber || row.airline) :
+  const segments = transport?.transportMode === 'flight' ? flightSegments(row) : []
+  if (!segments && Array.isArray(row.flightSegments) && row.flightSegments.length > 1) return
+  const multi = segments && segments.length > 1 ? segments : undefined
+  const title = multi ? multi.map(s => s.flightNumber).join(' · ') :
+    kind === 'transport' ? short(row.trainNumber || row.flightNumber || row.airline) :
     short(row.name || row.formattedAddress || row.productName)
   if (!title) return
+  const airlines = multi ? [...new Set(rows(row.flightSegments).map(leg => short(leg.marketingCarrier)).filter(Boolean))].join(' / ')
+    : short(row.airline)
   const subtitle = kind === 'transport'
-    ? [short(row.seatClass), short(row.seatAvailability), short(row.trainCategory), short(row.airline)]
+    ? [short(row.seatClass), short(row.seatAvailability), short(row.trainCategory), airlines]
       .filter(Boolean).join(' · ') : short(row.productName || row.address || row.formattedAddress || row.description)
   const location = point(row, title, parent)
   const url = typeof row.bookingUrl === 'string' ? URL.parse(row.bookingUrl) : null
@@ -152,11 +182,12 @@ function asEvidence(
   if (kind === 'ticket' && rows(args.places).length && !quote?.visitDate) return
   const tags: string[] = []
   if (kind === 'transport') {
-    if (typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
+    if (!multi && typeof row.stops === 'number' && row.stops > 0) tags.push('经停或换乘 ' + row.stops + ' 次')
     if (typeof row.seatsAvailable === 'number') tags.push('余 ' + row.seatsAvailable + ' 张')
   }
   const parsed = OptionSchema.safeParse({
     id: 'candidate', title, subtitle: subtitle || undefined, tags: tags.length ? tags : undefined,
+    ...(multi && { flightSegments: multi }),
     ...(transport && {
       ...transport,
       durationMinutes: typeof row.durationMinutes === 'number' && Number.isSafeInteger(row.durationMinutes)
@@ -168,7 +199,8 @@ function asEvidence(
     origin: short(row.origin) || undefined, destination: short(row.destination) || undefined,
     point: location, quote,
   })
-  return parsed.success ? { kind, option: parsed.data } : undefined
+  const direct = row.stops === 0 && segments?.length === 1 && segments[0]?.flightNumber === title ? segments[0] : undefined
+  return parsed.success ? { kind, option: parsed.data, ...(direct && { directFlight: direct }) } : undefined
 }
 
 function view({ ref, option, kind, alternateSeats }: Entry) {
@@ -176,6 +208,7 @@ function view({ ref, option, kind, alternateSeats }: Entry) {
   return {
     ref, kind, title, subtitle: short(subtitle, 120) || undefined, origin, destination,
     transportMode: option.transportMode, durationMinutes: option.durationMinutes,
+    ...(option.flightSegments && { flightSegments: option.flightSegments }),
     departureAt, arrivalAt, alternateSeats, tags: option.tags,
     ...(coords && { lat: coords.lat, lng: coords.lng, coordinateSystem: coords.coordinateSystem }),
     ...(quote && {
@@ -194,6 +227,7 @@ function brief({ ref, kind, option: o }: Entry) {
   return {
     ref, kind, title: short(o.title, 70), route: route || undefined, detail: short(o.subtitle, 45) || undefined,
     transportMode: o.transportMode, durationMinutes: o.durationMinutes,
+    ...(o.flightSegments && { via: o.flightSegments.slice(0, -1).map(s => s.destination) }),
     price: q ? [q.amount ?? '待查', q.currency, q.basis, q.status, q.source, q.date,
       q.visitDate ? '游玩日' + q.visitDate : '', q.nights ? q.nights + '晚' : ''].filter(v => v !== undefined && v !== '').join(' ') : undefined,
     point: o.point ? [o.point.lat, o.point.lng, o.point.coordinateSystem] : undefined,
@@ -202,6 +236,11 @@ function brief({ ref, kind, option: o }: Entry) {
 
 // A quote list ordered by departure may start with many nearly identical early services.
 // Offer a small cross-section of times alongside low fares, leaving the final choice to the model.
+function flightKey(e: Entry) {
+  const { title, departureAt, arrivalAt, flightSegments } = e.option
+  return [title, departureAt, arrivalAt, ...(flightSegments?.map(s => s.departureAt) ?? [])].join('/')
+}
+
 function highlights(entries: Entry[]) {
   const quoted = entries.filter(e => e.option.quote?.status === 'quoted')
   const cheapest = quoted.reduce<Entry | undefined>((best, next) =>
@@ -209,6 +248,21 @@ function highlights(entries: Entry[]) {
   const pool = quoted.length ? quoted : entries
   const middle = pool[Math.floor(pool.length / 2)]
   const later = pool[Math.floor(pool.length * 0.8)]
+  if (entries[0]?.option.transportMode === 'flight') {
+    // Keep the full cross-supplier list for review, but spend the first screen
+    // on different journeys. A fully priced duplicate wins over the masked fare.
+    const unique = new Map<string, Entry>()
+    for (const entry of [...quoted, ...entries]) {
+      const key = flightKey(entry)
+      if (!unique.has(key)) unique.set(key, entry)
+    }
+    const distinct = [...unique.values()]
+    const transfer = distinct.find(e => e.option.flightSegments)
+    const direct = distinct.find(e => e.directFlight)
+    return [...new Set([distinct[0], direct, transfer, distinct.at(-1), distinct[Math.floor(distinct.length / 2)],
+      cheapest && unique.get(flightKey(cheapest)), ...distinct]
+      .filter((entry): entry is Entry => !!entry))]
+  }
   const choices = entries[0]?.kind === 'transport'
     ? [pool[0], middle, later, cheapest, ...pool, ...entries]
     : [pool[0], cheapest, ...pool, ...entries]
@@ -356,7 +410,9 @@ export class EvidenceBook {
         .slice(0, 15) : undefined,
       groups: groups.map(({ field, entries }) => {
         const sample = highlights(entries).slice(0, perGroup)
-        return { field, count: entries.length, sample: sample.map(view) }
+        return { field, count: entries.length,
+          ...(entries[0]?.option.transportMode === 'flight' && { distinctFlights: new Set(entries.map(flightKey)).size }),
+          sample: sample.map(view) }
       }),
     }
   }

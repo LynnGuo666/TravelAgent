@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { calculateBudget } from '@travel/domain'
+import { EvidenceBook } from '../src/evidence.js'
+import { composePage } from '../src/page.js'
+
+const now = '2026-12-28T04:55:00+08:00'
+const day = '2027-01-08'
+const time = (clock: string) => day + 'T' + clock + ':00'
+const flight = (flightNumber: string, origin: string, destination: string, start: string, end: string, totalPrice: number) => ({
+  id: flightNumber, flightNumber, origin, destination, departureAt: time(start), arrivalAt: time(end), stops: 0,
+  provider: '途牛', priceComplete: true, totalPrice, currency: 'CNY', airline: '国航',
+  flightSegments: [{
+    flightNumber, marketingCarrier: '国航', departureAt: time(start), arrivalAt: time(end),
+    departureAirport: origin, arrivalAirport: destination, departureTerminal: 'T3', arrivalTerminal: 'T3',
+  }],
+})
+const first = flight('CA1654', '龙嘉', '首都', '08:00', '09:55', 1590)
+const second = flight('CA4196', '首都', '天府', '12:30', '15:30', 860)
+const nonstop = flight('CA2714', '龙嘉', '天府', '13:10', '17:40', 1620)
+const search = (book: EvidenceBook, originCity: string, destination: string, ...outboundFlights: unknown[]) =>
+  book.collect('travel_search_transport', { originCity, destination, startDate: day }, { outboundFlights, queriedAt: now })
+const options = [{ id: 'direct', ref: 'q1.1' }, { id: 'via', separateRefs: ['q2.1', 'q3.1'] }]
+const group = { id: 'out', title: '去程', type: 'choices', kind: 'transport', options, selectedId: 'via' }
+const draft = { title: '国航到成都', reply: '可以比较直飞和中转。', blocks: [group] }
+
+describe('可比较的多段机票', () => {
+  it('首批优先不同航班的完整价，同时保留跨来源检索和中转机场证据', () => {
+    const book = new EvidenceBook()
+    const direct = flight('CA4336', '宝安', '双流', '21:00', '23:45', 850)
+    const a = flight('CA3639', '宝安', '运城', '08:50', '11:30', 0)
+    const b = flight('CA2702', '运城', '天府', '14:55', '17:00', 0)
+    const via = { ...a, destination: b.destination, arrivalAt: b.arrivalAt, priceComplete: false, stops: 1,
+      totalPrice: null, provider: '飞猪', flightSegments: [...a.flightSegments, ...b.flightSegments] }
+    const result = search(book, '深圳', '成都',
+      { ...direct, provider: '飞猪', priceComplete: false, totalPrice: 650 }, direct, via)
+    expect(result).toMatchObject({ count: 3, groups: [{ distinctFlights: 2, sample: [
+      { ref: 'q1.2', title: 'CA4336', status: 'quoted', amount: 850 },
+      { ref: 'q1.3', title: 'CA3639 · CA2702', status: 'unverified' },
+    ] }] })
+    expect(book.review('q1', 'CA4336').count).toBe(2)
+    expect(book.review('q1', '运城').count).toBe(1)
+    expect(book.snapshot()[0]?.sample[1]?.via).toEqual(['运城'])
+    const single = { ...group, options: [{ id: 'via', ref: 'q1.3' }] }
+    const page = composePage({ ...draft, blocks: [single] }, null, book, now).page!
+    expect(page.blocks[0]).toMatchObject({ options: [{ flightSegments: [
+      { flightNumber: 'CA3639', destination: '运城', arrivalAt: time('11:30') },
+      { flightNumber: 'CA2702', origin: '运城', departureAt: time('14:55') },
+    ] }] })
+    expect(calculateBudget(page).totals).toEqual([])
+  })
+
+  it('同一组选中两段独立出票只合计一次，保留真实航站楼与机场，改选后按直飞价计算', () => {
+    const book = new EvidenceBook()
+    search(book, '长春', '成都', nonstop)
+    search(book, '长春', '北京', first)
+    search(book, '北京', '成都', second)
+    const page = composePage(draft, null, book, now).page!
+    expect(page.blocks[0]).toMatchObject({ options: [{ title: 'CA2714' }, {
+      separateTickets: true, departureAt: time('08:00'), arrivalAt: time('15:30'),
+      flightSegments: [{ arrivalTerminal: 'T3', quote: { amount: 1590 } }, { departureTerminal: 'T3', quote: { amount: 860 } }],
+    }] })
+    expect(calculateBudget(page).items.map(i => i.total)).toEqual([2450])
+    const revised = composePage({ reply: '改为直飞', selections: [{ blockId: 'out', optionId: 'direct' }] }, page, book, now)
+    expect(calculateBudget(revised.page!).items.map(i => i.total)).toEqual([1620])
+    const extra = { ...group, id: 'leg', options: [{ id: 'via', ref: 'q2.1' }] }
+    expect(() => composePage({ ...draft, blocks: [group, extra] }, null, book, now)).toThrow('重复费用')
+  })
+
+  it('拒绝混用、虚构、时刻冲突和缺少航段明细的分开出票引用', () => {
+    const book = new EvidenceBook()
+    search(book, '长春', '成都', nonstop)
+    search(book, '长春', '北京', first, { ...first, flightSegments: [] })
+    search(book, '北京', '成都', { ...second, departureAt: time('10:30'),
+      flightSegments: second.flightSegments.map(s => ({ ...s, departureAt: time('10:30') })) })
+    const publish = (extra: object) => composePage({ ...draft, blocks: [
+      { ...group, options: [{ ...options[1], ...extra }] },
+    ] }, null, book, now)
+    expect(() => publish({ ref: 'q1.1' })).toThrow(/同时/)
+    expect(() => publish({ separateRefs: ['q2.2', 'q3.1'] })).toThrow(/直飞 ref/)
+    expect(() => publish({ separateRefs: ['q2.1', 'q7.1'] })).toThrow(/直飞 ref/)
+    expect(() => publish({})).toThrow(/两小时/)
+  })
+})
