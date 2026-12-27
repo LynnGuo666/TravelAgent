@@ -88,13 +88,15 @@ test('data 服务：伪造 Host 头被拒（DNS rebinding）', async () => {
 
 test('data 服务：跨站 Origin 的 POST 被拒，同源放行', async () => {
   await withServer(async base => {
-    const body = JSON.stringify({ tool: 'travel_search_places', args: { city: '深圳' } });
+    // 空景点集合仍经过实际路由和参数校验，不会拉起本地 OTA CLI 或访问供应商。
+    const body = JSON.stringify({ tool: 'travel_search_attractions', args: { city: '深圳', places: [] } });
     const evil = await fetch(`${base}/api/call`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.com' }, body });
     assert.equal(evil.status, 403);
     assert.equal((await evil.json()).error, 'origin_not_allowed');
 
     const same = await fetch(`${base}/api/call`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body });
     assert.equal(same.status, 200);
+    assert.equal((await same.json()).ok, true);
   });
 });
 
