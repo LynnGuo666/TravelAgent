@@ -1,6 +1,7 @@
 import type { Action, Block, Page } from "@travel/domain"
+import { Checkbox } from "@heroui/react"
 import {
-  BedDouble, Check, ClipboardList, Compass, Files, ListChecks, Map,
+  BedDouble, ClipboardList, Compass, Files, ListChecks, Map,
   NotebookText, Route, Ticket, TriangleAlert, Wallet,
 } from "lucide-react"
 import { useContext, useId } from "react"
@@ -31,18 +32,16 @@ function Checklist({ block, onAction, disabled }: Actions & { block: Extract<Blo
     <ul className="tj-list">
       {block.items.map(item => (
         <li key={item.id}>
-          <label className="tj-check">
-            <input
-              type="checkbox"
-              disabled={!onAction || disabled}
-              checked={item.checked}
-              onChange={event => onAction?.({
-                type: "check", blockId: block.id, itemId: item.id, checked: event.currentTarget.checked,
-              })}
-            />
-            <span className="tj-checkbox" aria-hidden><Check size={14} strokeWidth={2.5} /></span>
-            <span>{item.text}</span>
-          </label>
+          <Checkbox
+            classNames={{ base: "tj-check", wrapper: "tj-check-mark", label: "tj-check-label" }}
+            color="primary"
+            lineThrough
+            isDisabled={!onAction || disabled}
+            isSelected={item.checked}
+            onValueChange={checked => onAction?.({ type: "check", blockId: block.id, itemId: item.id, checked })}
+          >
+            {item.text}
+          </Checkbox>
         </li>
       ))}
     </ul>
