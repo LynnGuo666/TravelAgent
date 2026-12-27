@@ -1,0 +1,110 @@
+name: build-and-push-image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARCHIVE: travel-agent-linux-amd64.tar.gz
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 安装依赖并验证工作区
+        run: |
+          npm install --global --ignore-scripts --no-audit --no-fund "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm check
+      - name: 确定镜像名
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: 构建腾讯云 x86_64 镜像
+        uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: 验证服务与网页，导出同一份镜像
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+        shell: bash
+        run: |
+          ref="$IMAGE:sha-$GITHUB_SHA"
+          container=$(docker run --detach --network none -e TRAVEL_DATABASE_URL=:memory: "$ref")
+          trap 'docker stop --time 5 "$container" >/dev/null' EXIT
+          docker exec "$container" node --input-type=module -e '
+            const base = "http://127.0.0.1:4180"
+            for (let i = 0; i < 30; i++) {
+              const health = await fetch(base + "/healthz").then(r => r.json()).catch(() => null)
+              if (health?.ok && health.service === "travel-agent" && (await fetch(base)).ok) process.exit(0)
+              await new Promise(resolve => setTimeout(resolve, 1000))
+            }
+            process.exit(1)'
+          docker save "$ref" | gzip -1 > "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travel-agent-linux-amd64
+          path: |
+            travel-agent-linux-amd64.tar.gz
+            travel-agent-linux-amd64.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: travel-agent-linux-amd64
+      - name: 校验并导入镜像
+        run: |
+          sha256sum --check "$ARCHIVE.sha256"
+          docker load --input "$ARCHIVE"
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:latest"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 发布提交版本与 latest
+        run: |
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:latest"
