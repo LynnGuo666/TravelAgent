@@ -1,6 +1,7 @@
 import type { Block, Option } from '@travel/domain'
 
 import { historicalQuote } from './quotes.js'
+import { transportInfo } from './transport.js'
 import { dayOf, key, row, rows, strings, text, type Row, type Warnings } from './values.js'
 
 type Group = Extract<Block, { type: 'choices' }>
@@ -56,8 +57,9 @@ function toOption(
 ): Option {
   const date = kind === 'transport' ? dayOf(item.dep_at) || dayOf(segment.date) : dayOf(item.checkInDate)
   const title = text(item.title) || text(item.name) || text(item.productName)
+  const transport = kind === 'transport' ? transportInfo(item) : undefined
   const subtitle = [
-    text(item.subtitle), text(item.seat_class), text(item.duration_text),
+    text(item.subtitle), text(item.seat_class), !transport?.durationMinutes && text(item.duration_text),
     text(item.area) || text(item.address), text(item.productName) !== title && text(item.productName),
   ].filter(Boolean).join(' · ')
   const description = [text(item.reason), text(item.note), text(item.seats_summary)].filter(Boolean).join(' · ')
@@ -68,7 +70,7 @@ function toOption(
     departureAt: text(item.dep_at) || undefined, arrivalAt: text(item.arr_at) || undefined,
     origin: text(item.origin) || text(segment.origin) || undefined,
     destination: text(item.destination) || text(segment.destination) || undefined,
-    tags: strings(item.tags),
+    ...(transport ?? { tags: strings(item.tags) }),
   }
 }
 

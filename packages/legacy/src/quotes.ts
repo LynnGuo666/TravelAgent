@@ -52,17 +52,18 @@ export function historicalQuote(
     amount: amount(item.total_price ?? item.totalPrice ?? item.price ?? item.startPrice),
     currency: text(item.currency).toUpperCase(),
     basis: kind === 'ticket' ? 'ticket' as const : 'person' as const,
-    note: text(item.price_basis) || text(item.priceBasis),
+    note: text(item.price_basis) || text(item.priceBasis) ||
+      (kind === 'transport' && item.seat_availability === '无可售席别' ? '无可售席别' : ''),
   }
   const validCurrency = /^[A-Z]{3}$/.test(values.currency)
   const starting = kind === 'ticket' && (item.startingPrice === true || item.startPrice != null)
   const priceDate = dayOf(item.priceDate ?? item.departsDate)
   const note = [
     values.note,
-    !validCurrency && '旧页按人民币展示，原始币种待核',
-    (item.price_complete === false || item.priceComplete === false) && '价格不完整',
+    values.amount !== null && !validCurrency && '旧页按人民币展示，原始币种待核',
+    values.amount !== null && (item.price_complete === false || item.priceComplete === false) && '价格不完整',
     starting && '区间起价，指定日期价格待核',
-    '历史报价，需重新查询',
+    values.amount !== null && '历史报价，需重新查询',
   ].filter(Boolean).join(' · ')
   return {
     ...values, currency: validCurrency ? values.currency : 'CNY', source, observedAt, note,
