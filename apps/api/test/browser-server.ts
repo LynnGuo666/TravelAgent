@@ -22,14 +22,13 @@ const call = (name: string, args: object) => ({
 const model: ChatModel = {
   async complete(messages) {
     const text = messages.filter((m) => m.role === 'user').at(-1)?.content
-    if (text === '去杭州') return call('ask_user', { question: '这次打算住几晚？' })
+    if (text === '去杭州') return call('ask_user', { question: '什么时候去，有什么打算？' })
     if (text === '改名为湖边慢行')
       return call('publish_page', { title: '湖边慢行', reply: '保留了你的酒店选择。' })
-    if (text?.endsWith('1 月 5 日上海到北京，下午三点前到')) {
-      const train = text.startsWith('只查火车票。')
-      const flight = text.startsWith('只查机票。')
-      const both = text.startsWith('只比较机票和火车票。')
-      if (!train && !flight && !both) return call('ask_user', { question: '希望查哪种票？' })
+    const train = text === '1 月 5 日上海去北京，哪趟高铁下午三点前能到？'
+    const flight = text === '1 月 5 日上海飞北京，下午三点前落地的航班有哪些？'
+    const both = text === '1 月 5 日上海到北京，下午三点前到，坐高铁还是飞机划算？'
+    if (train || flight || both) {
       if (messages.at(-1)?.role !== 'tool')
         return call('travel_search_transport', {
           originCity: '上海',
@@ -100,6 +99,7 @@ const model: ChatModel = {
         ],
       })
     }
+    if (text !== '1 月 5 日到，住两晚，帮我安排住宿和行程。') throw new Error('未匹配到测试对话')
     if (messages.at(-1)?.role !== 'tool')
       return call('travel_search_stays', { city: '杭州', checkInDate: '2027-01-05', stayNights: 2 })
     return call('publish_page', {

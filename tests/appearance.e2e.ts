@@ -59,7 +59,7 @@ test('隐私窗口不能写入浏览器存储时仍可切换主题', async ({ pa
   await theme(page, 'dark')
   await choose(page, '浅色')
   await theme(page, 'light')
-  await expect(page.getByRole('button', { name: '开始规划' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled()
 })
 
 test('窄屏深色行程可导航、看简介、勾选和切回浅色，选择保持不变', async ({ page }) => {
