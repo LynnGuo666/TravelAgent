@@ -72,7 +72,7 @@ function toOption(
   }
 }
 
-function group(
+export function group(
   kind: Kind, segment: Row, id: string, title: string, wanted: string, warnings: Warnings,
 ): Block {
   const candidates = rows(segment.offers)

@@ -1,6 +1,7 @@
 import { PageSchema, type Message, type Page } from '@travel/domain'
 
 import { choiceBlocks } from './choices.js'
+import { groupedSnapshot } from './grouped.js'
 import { itineraryBlocks } from './itinerary.js'
 import {
   addDays, dayOf, isRow, LegacyInputError, positive, row, rows, strings, text,
@@ -40,7 +41,9 @@ function feedback(trip: Row, updatedAt: string, warnings: Warnings): Message[] {
   return messages
 }
 
-function makePage(trip: Row, warnings: Warnings): Page {
+function makePage(input: Row, warnings: Warnings): Page {
+  const grouped = groupedSnapshot(input, warnings)
+  const trip = grouped?.trip ?? input
   const intent = row(trip.intent ?? trip.fromIntent)
   const destination = text(trip.destCity) || text(intent.destCity) || undefined
   const title = text(trip.title) || text(intent.title) || destination
@@ -52,13 +55,15 @@ function makePage(trip: Row, warnings: Warnings): Page {
   const travellers = positive(trip.travellers ?? intent.travellers, 100)
   if (trip.travellers != null && !travellers) warnings.add('旧记录出行人数无效')
 
-  const blocks = [...choiceBlocks(trip, warnings), ...itineraryBlocks(trip, startDate, warnings)]
+  const choices = grouped?.choices ?? choiceBlocks(trip, warnings)
+  const blocks = [...choices, ...itineraryBlocks(trip, startDate, warnings)]
   const notes = strings(trip.notes)
   if (notes.length) blocks.push({ type: 'text', id: 'legacy-notes', title: '出行提示', text: notes.join('\n') })
   if (blocks.some(block => block.type === 'choices') || trip.budget) {
     blocks.push({
       type: 'budget', id: 'legacy-budget', title: '费用预算',
-      note: '历史报价尚未复核，未沿用旧合计。请重新查询后再确认费用。',
+      note: ['历史报价尚未复核，未沿用旧合计。请重新查询后再确认费用。', grouped?.breakdown]
+        .filter(Boolean).join('\n'),
     })
   }
   if (!blocks.length) {

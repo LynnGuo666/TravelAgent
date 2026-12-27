@@ -116,6 +116,40 @@ describe('交通与选择', () => {
     expect(result[0].selectedId).toBe('R')
   })
 
+  it('保留分组卡片的原始价格、已选项与每天安排，旧价和旧合计不参与计算', () => {
+    const { page } = convertLegacyTrip({
+      id: fixture.id, token: fixture.token, title: '湖城两日', status: 'confirmed',
+      hero: { destination: '湖城', travelers: '2 人', days: 2 },
+      options: {
+        outbound: { label: '出发', items: [
+          { id: 'a', title: '早班', selected: true, recommended: true },
+          { id: 'b', title: '午班', price: '¥300 起', sub: '午后到达', tags: ['直达'] },
+        ] },
+        hotel: { label: '住哪里', items: [{ id: 'h', title: '湖畔', price: '200', selected: true }] },
+        return: { items: [{ id: 'r', title: '晚班', price: '300 元/人' }] },
+      },
+      decisions: [{ action: 'confirm', selected: { outbound: 'b', return: 'r' } }],
+      days: [
+        { date: '2027-01-02', title: '上山', items: [{ time: '14:00', text: '登高', note: '带水' }] },
+        { date: '1 月 3 日', title: '下湖', items: [{ text: '坐船' }] },
+      ],
+      budget: { items: [{ label: '用餐', value: '¥150' }], total: '88888' },
+    })
+    expect(page).toMatchObject({ destination: '湖城', travellers: 2, startDate: '2027-01-02', endDate: '2027-01-03' })
+    const groups = page.blocks.filter(b => b.type === 'choices')
+    expect(groups.map(g => g.selectedId)).toEqual(['b', 'h', 'r'])
+    expect(groups[0].options[1]).toMatchObject({ subtitle: '午后到达 · 旧价 ¥300 起', tags: ['直达'] })
+    expect(groups[1]).toMatchObject({ kind: 'stay', title: '住哪里', options: [{ subtitle: '旧价 200' }] })
+    expect(page.blocks.filter(b => b.type === 'timeline')).toMatchObject([
+      { title: '上山', items: [{ time: '14:00', title: '登高', note: '带水' }] },
+      { date: '2027-01-03', items: [{ title: '坐船' }] },
+    ])
+    expect(page.blocks.find(b => b.type === 'budget')?.note).toContain('用餐 ¥150')
+    expect(JSON.stringify(page)).not.toContain('88888')
+    expect(calculateBudget(page).totals).toEqual([])
+    expect(groups.every(g => g.options.every(o => o.quote?.amount === null))).toBe(true)
+  })
+
   it('候选超过页面限制也保留选择', () => {
     const offers = Array.from({ length: 120 }, (_, i) => ({ id: String(i), title: '车次 ' + i }))
     const [group] = choices({ segments: [{ ...leg, offers, chosen_id: '119' }], decisions: [] })
