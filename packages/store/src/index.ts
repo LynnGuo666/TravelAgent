@@ -1,5 +1,6 @@
 import type { Action, Page, Trip, Version } from '@travel/domain'
 import { migrate, openDatabase, type Database, type Tx } from './database.js'
+import { Management } from './management.js'
 import { Outbox } from './outbox.js'
 import { Jobs } from './jobs.js'
 import {
@@ -42,11 +43,13 @@ function apply(page: Page, action: Action) {
 export class Store {
   readonly jobs: Jobs
   readonly outbox: Outbox
+  readonly management: Management
   private constructor(
     private db: Database,
     private base: string,
     webhookUrl?: string,
   ) {
+    this.management = new Management(db)
     this.outbox = new Outbox(db, webhookUrl)
     this.jobs = new Jobs(db, base, this.outbox)
   }

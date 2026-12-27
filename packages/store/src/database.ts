@@ -122,6 +122,13 @@ const tables = [
     attempts INTEGER NOT NULL DEFAULT 0, lease TEXT
   )`,
   'CREATE INDEX IF NOT EXISTS webhook_due ON webhook_jobs(target,next_at)',
+  `CREATE TABLE IF NOT EXISTS provider_config (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, policy TEXT NOT NULL, sealed TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS tool_usage (
+    period TEXT NOT NULL, tool TEXT NOT NULL, calls INTEGER NOT NULL, errors INTEGER NOT NULL,
+    PRIMARY KEY(period, tool)
+  )`,
   'CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, data TEXT NOT NULL)',
 ]
 export async function migrate(db: Database) {
