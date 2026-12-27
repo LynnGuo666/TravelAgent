@@ -29,9 +29,8 @@ const block = z.discriminatedUnion('type', [
     })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('choices'),
     kind: z.enum(['transport', 'stay', 'ticket', 'plan', 'other']),
-    options: z.array(option).min(1).max(100), selectedId: id.optional(),
-    quantity: z.number().int().min(1).max(1000).optional() }),
-  z.strictObject({ ...shared, type: z.literal('checklist'),
+    options: z.array(option).min(1).max(100), selectedId: id.optional() }),
+  z.strictObject({ ...shared, type: z.literal('checklist'), removeItemIds: z.array(id).max(100).optional(),
     items: z.array(z.strictObject({ id, text: title, checked: z.boolean().optional() })).min(1).max(100) }),
   z.strictObject({ ...shared, type: z.literal('budget'), note: text.optional() }),
 ])
@@ -44,6 +43,26 @@ export const publish = z.strictObject({
   order: z.array(id).max(100).optional(),
   selections: z.array(z.strictObject({ blockId: id, optionId: id })).max(100).optional(),
 })
+// Older models sometimes copy quantity from the previous page. It is deliberately
+// absent from the advertised tool schema. Count people using travellers, never nights.
+function withoutModelQuantities(value: unknown) {
+  if (!value || typeof value !== 'object' || !('blocks' in value) || !Array.isArray(value.blocks)) return value
+  return { ...value, blocks: value.blocks.map(item => {
+    if (item?.type !== 'choices') return item
+    const { quantity: _quantity, ...rest } = item
+    return rest
+  }) }
+}
+
+type Choices = Extract<Block, { type: 'choices' }>
+function clearLegacyQuantity(block: Block, travellersChanged: boolean): Block {
+  if (block.type !== 'choices' || block.quantity == null) return block
+  if (!travellersChanged && block.kind !== 'stay' &&
+      block.options.every(o => o.quote?.basis === 'person' || o.quote?.basis === 'ticket')) return block
+  const { quantity: _quantity, ...rest } = block
+  return rest
+}
+
 export const ask = z.strictObject({ question: text.max(1000) })
 export const review = z.strictObject({
   queryId: z.string().regex(/^q\d+$/), keyword: z.string().max(100).optional(),
@@ -62,7 +81,7 @@ function unique(ids: string[], label: string) {
 
 function resolveOption(
   item: z.infer<typeof option>,
-  kind: Extract<Block, { type: 'choices' }>['kind'],
+  kind: Choices['kind'],
   book: EvidenceBook,
   now: string,
 ): Option {
@@ -105,12 +124,18 @@ function materialise(
     case 'checklist': {
       unique(input.items.map(item => item.id), '清单项 id')
       const old = previous?.type === 'checklist' ? previous.items : []
-      return {
-        ...input,
-        items: input.items.map(item => ({
-          ...item, checked: item.checked ?? old.find(existing => existing.id === item.id)?.checked ?? false,
-        })),
+      const items = new Map(old.map(item => [item.id, item]))
+      for (const key of input.removeItemIds ?? []) {
+        if (!items.delete(key) || input.items.some(item => item.id === key)) throw new DraftError('清单移除项不存在或正被改写')
       }
+      for (const item of input.items) {
+        // The user's progress belongs to the stable checklist entry, even if the
+        // model resubmits a full list with default unchecked values.
+        const existing = items.get(item.id) ?? old.find(o => items.has(o.id) && o.text === item.text)
+        const key = existing?.id ?? item.id
+        items.set(key, { ...item, id: key, checked: existing?.checked ?? item.checked ?? false })
+      }
+      return { type: 'checklist', id: input.id, title: input.title, items: [...items.values()] }
     }
     case 'choices': {
       unique(input.options.map(item => item.id), '同一组的选项 id')
@@ -129,36 +154,89 @@ function materialise(
   }
 }
 
+function dayAfter(date: string, nights: number) {
+  const day = new Date(date)
+  day.setUTCDate(day.getUTCDate() + nights)
+  return day.toISOString().slice(0, 10)
+}
+
+function staleBlock(previous: Page, patch: Partial<Page>, block: Block) {
+  const destinationChanged = patch.destination && previous.destination && patch.destination !== previous.destination
+  if (block.type === 'timeline' || block.type === 'map') return destinationChanged
+  if (block.type !== 'choices') return false
+  if (destinationChanged && (['stay', 'transport', 'ticket'].includes(block.kind)
+      || block.options.some(o => o.quote || o.point))) return true
+  const startChanged = patch.startDate && patch.startDate !== previous.startDate
+  const endChanged = patch.endDate && patch.endDate !== previous.endDate
+  if (!startChanged && !endChanged) return false
+  return block.options.some(item => {
+    // Date-independent choices and unaffected intermediate legs need not be regenerated.
+    const q = item.quote
+    if (q?.status === 'estimate') return true
+    if (!['stay', 'transport', 'ticket'].includes(block.kind)) return false
+    const from = item.departureAt?.slice(0, 10) || q?.date
+    if (!from || (block.kind === 'ticket' && q?.status !== 'quoted')) return true
+    const to = block.kind === 'stay' && q?.nights ? dayAfter(from, q.nights) : from
+    return (startChanged && from === previous.startDate) || (endChanged && to === previous.endDate)
+  })
+}
+
 function checkDates(page: Page) {
   const outside = (value?: string) => value && ((page.startDate && value < page.startDate) ||
     (page.endDate && value > page.endDate))
-  if (page.startDate && page.endDate && page.startDate > page.endDate) throw new DraftError('结束日期不能早于出发日期')
+  const occupied = new Map<string, string>()
+  function reserve(blockId: string, key: string) {
+    const other = occupied.get(key)
+    if (other && other !== blockId) {
+      throw new DraftError(other + ' 和 ' + blockId + ' 包含相同日期的重复费用。请沿用旧块 id 或将备选项放在一个 choices 内', 'duplicate_charge')
+    }
+    occupied.set(key, blockId)
+  }
   for (const b of page.blocks) {
     if (b.type === 'timeline' && outside(b.date)) throw new DraftError(b.id + ' 的日期超出了行程范围')
-    if (b.type === 'choices' && b.options.some(o => outside(o.departureAt?.slice(0, 10)) ||
-        (o.quote?.status === 'quoted' && outside(o.quote.date)))) {
-      throw new DraftError(b.id + ' 中有旧日期的班次或报价，请按新日期重新查询并替换该块，或移除', 'stale_price')
+    if (b.type !== 'choices') continue
+    for (const o of b.options) {
+      const q = o.quote
+      const departure = o.departureAt?.slice(0, 10)
+      if (outside(departure) || ((q?.status === 'quoted' || b.kind === 'stay') && outside(q?.date))) {
+        throw new DraftError(b.id + ' 中有旧日期的班次或报价，请按新日期重新查询并替换该块，或移除', 'stale_price')
+      }
+      if (b.kind === 'stay' && q?.date && q.nights) {
+        if (outside(dayAfter(q.date, q.nights))) {
+          throw new DraftError(b.id + ' 的退房时间超出行程日期，需重新核实入住晚数', 'stale_price')
+        }
+        // [check-in, checkout) so moving to a new city on checkout day is valid.
+        for (let n = 0; n < q.nights; n++) reserve(b.id, 'stay/' + dayAfter(q.date, n))
+      }
+      if (b.kind === 'transport' && departure) {
+        const route = o.origin && o.destination ? [o.origin, o.destination] : [o.title, o.departureAt]
+        reserve(b.id, JSON.stringify(['transport', departure, ...route]))
+      }
+      if (b.kind === 'ticket' && q?.evidenceId && q.date) {
+        reserve(b.id, JSON.stringify(['ticket', q.date, q.evidenceId]))
+      }
     }
   }
 }
 
 /** Patch an isolated copy. Missing fields and untouched blocks always retain the previous value. */
 export function composePage(args: unknown, previous: Page | null, book: EvidenceBook, now: string): AgentResult {
-  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = publish.parse(args)
+  const { reply, blocks = [], order, removeBlockIds = [], selections = [], ...meta } = publish.parse(withoutModelQuantities(args))
   if (!previous && (!meta.title || !blocks.length)) throw new DraftError('初次生成需要 title 和非空 blocks')
   unique(blocks.map(b => b.id), '块 id')
   unique(removeBlockIds, '要移除的块 id')
   unique(selections.map(s => s.blockId), '要选择的块 id')
 
-  const state = new Map(previous?.blocks.map(b => [b.id, b]))
+  const travellersChanged = meta.travellers != null && meta.travellers !== previous?.travellers
+  const state = new Map(previous?.blocks.map(b => [b.id, clearLegacyQuantity(b, travellersChanged)]))
   for (const key of removeBlockIds) {
     if (!state.delete(key) || blocks.some(b => b.id === key)) throw new DraftError('不能移除不存在或正被改写的块 ' + key)
   }
-  if (previous?.destination && meta.destination && meta.destination !== previous.destination) {
-    const stale = [...state.values()].find(old =>
-      !blocks.some(b => b.id === old.id) && (old.type === 'timeline' || old.type === 'map' ||
-        (old.type === 'choices' && ['stay', 'transport', 'ticket'].includes(old.kind))))
-    if (stale) throw new DraftError('目的地变更，请替换或移除旧地点、报价和时间轴，例如 ' + stale.id)
+  if (previous) {
+    const stale = [...state.values()].filter(old =>
+      !blocks.some(b => b.id === old.id) && staleBlock(previous, meta, old))
+    if (stale.length) throw new DraftError('目的地或日期已变，请重新核实并替换或移除受影响的旧块 ' +
+      stale.map(b => b.id).join('、'), 'stale_price')
   }
   for (const next of blocks) state.set(next.id, materialise(next, state.get(next.id), book, now))
   for (const { blockId, optionId } of selections) {
