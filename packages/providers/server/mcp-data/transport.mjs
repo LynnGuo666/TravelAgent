@@ -12,6 +12,9 @@ export function validOffers(value) {
 
 // 顶层补一个所有供应商都同名的时长，模型不用再区分 trainSegments/flightSegments 的字段。
 export function withDuration(offer) {
+  // Duffel returns local departure/arrival clocks. Their difference is not a
+  // duration on international itineraries without an explicit timezone.
+  if (offer?.provider === 'Duffel') return offer;
   const minutes = Math.round((Date.parse(offer?.arrivalAt) - Date.parse(offer?.departureAt)) / 60000);
   if (!Number.isFinite(minutes) || minutes <= 0) return offer;
   return { ...offer, durationMinutes: Number.isFinite(offer.durationMinutes) ? offer.durationMinutes : minutes };
@@ -53,6 +56,9 @@ export function orderOffers(offers, { sortBy = '', sortReverse = false } = {}) {
   };
   return rows.sort((a, b) => {
     if (field) {
+      if (sortBy === 'price' && a.currency && b.currency && a.currency !== b.currency) {
+        return a.currency.localeCompare(b.currency);
+      }
       const av = value(a), bv = value(b);
       // 无价/缺时长永远排最后，不随倒序翻到最前。
       if (numeric && (av === Number.POSITIVE_INFINITY) !== (bv === Number.POSITIVE_INFINITY)) {
@@ -183,7 +189,7 @@ export async function searchTransport(input, credentials = {}, providers = creat
   const selected = input.sources;
   if (selected !== undefined && (!Array.isArray(selected) || !selected.length ||
     !selected.every(source => ['flyai', 'tuniu', 'duffel', 'rail12306'].includes(source)))) throw new Error('交通数据源无效');
-  const useSource = provider => !selected || selected.includes(provider);
+  const useSource = provider => selected ? selected.includes(provider) : provider !== 'duffel';
   const status = providers.providerAvailability();
   const directions = [
     { direction: 'outbound', from: originCity, to: destination, day: startDate },
@@ -295,6 +301,9 @@ export async function searchTransport(input, credentials = {}, providers = creat
       ? `12306 火车不可用（${directionsText}），已回退飞猪/途牛`
       : `12306 火车不可用（${directionsText}），没有可用的 OTA 回退来源`);
   }
+  const currencies = new Set([...output.outboundFlights, ...output.returnFlights, ...output.outboundTrains, ...output.returnTrains]
+    .map(offer => offer.currency).filter(Boolean));
+  if (currencies.size > 1) warnings.add('报价包含多个币种，未换算汇率，不能跨币种比较或相加');
   output.warnings = [...warnings];
 
   for (const provider of new Set(executed.map(task => task.provider))) {

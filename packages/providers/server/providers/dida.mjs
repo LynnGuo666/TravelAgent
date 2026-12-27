@@ -60,7 +60,7 @@ const didaMcpEndpoint = () => process.env.TRAVEL_DIDA_MCP_URL;
 // tools/call 结构化调用，凭据按请求经 X-Dida-Key 头传入，容器不保存任何密钥。
 async function callDidaMcp(name, args, key) {
   const response = await fetch(didaMcpEndpoint(), {
-    method: 'POST',
+    method: 'POST', redirect: 'error',
     signal: controllerFor(14000),
     headers: {
       'Content-Type': 'application/json',

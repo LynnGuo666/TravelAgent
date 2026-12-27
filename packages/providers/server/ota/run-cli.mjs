@@ -9,10 +9,10 @@ const endpoint = () => process.env.TRAVEL_OTA_MCP_URL;
 export async function callOtaMcp(method, params = {}, { credentials = {}, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
   if (!endpoint()) throw new Error('OTA MCP 服务未配置');
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-  if (credentials.flyai || process.env.FLYAI_API_KEY) headers['X-FlyAI-Key'] = credentials.flyai || process.env.FLYAI_API_KEY;
-  if (credentials.tuniu || process.env.TUNIU_API_KEY) headers['X-Tuniu-Key'] = credentials.tuniu || process.env.TUNIU_API_KEY;
+  if (params.name?.startsWith('flyai_') && (credentials.flyai || process.env.FLYAI_API_KEY)) headers['X-FlyAI-Key'] = credentials.flyai || process.env.FLYAI_API_KEY;
+  if (params.name?.startsWith('tuniu_') && (credentials.tuniu || process.env.TUNIU_API_KEY)) headers['X-Tuniu-Key'] = credentials.tuniu || process.env.TUNIU_API_KEY;
   const response = await fetchImpl(endpoint(), {
-    method: 'POST', headers, signal: controllerFor(timeoutMs),
+    method: 'POST', redirect: 'error', headers, signal: controllerFor(timeoutMs),
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
   if (!response.ok) throw new Error(`OTA MCP HTTP ${response.status}`);

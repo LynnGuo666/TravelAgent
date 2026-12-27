@@ -123,6 +123,9 @@ export function TransportTable({ offers }: { offers?: any[] }) {
             <TableCell className="whitespace-nowrap text-xs font-medium">
               {offer?.trainNumber || offer?.flightNumber || '—'}
               <div className="text-muted-foreground">{offer?.trainCategory}</div>
+              {Array.isArray(offer?.flightSegments) && offer.flightSegments.map((segment: any, i: number) =>
+                segment?.operatingCarrier && <div key={i}>承运方 {segment.operatingCarrier}</div>
+              )}
             </TableCell>
             <TableCell className="whitespace-nowrap text-xs">{durationText(offer?.durationMinutes)}</TableCell>
             <TableCell className="whitespace-nowrap text-xs">

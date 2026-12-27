@@ -37,7 +37,7 @@ export const tools = [
       originCity: string, destination: string, startDate: string,
       oneWay: { type: 'boolean', description: '单程传 true，不查返程。省略 days、returnDate 时自动单程。' },
       sources: { type: 'array', items: { type: 'string', enum: ['rail12306', 'flyai', 'tuniu', 'duffel'] },
-        description: '指定一个来源单独查询或多个来源交叉比价，省略时火车优先使用 12306。' },
+        description: '指定一个来源单独查询或多个来源交叉比价，省略时火车优先使用 12306。Duffel 需服务端启用且本次 sources 显式指定，推荐直接传大写 IATA 城市或机场代码，单程按 1 名成人经济舱报价，按原币种展示各段承运方。' },
       days: { ...integer, minimum: 1, maximum: 21, description: '行程天数（1–21）；提供 returnDate 时以 returnDate 为准' },
       returnDate: { ...string, description: '返程日期 YYYY-MM-DD；省略时按 days 推导' },
       priorities: transportPriorities,
