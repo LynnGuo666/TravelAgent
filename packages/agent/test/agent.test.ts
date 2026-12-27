@@ -67,6 +67,10 @@ describe('旅行专家', () => {
     const model: ChatModel = {
       async complete(messages, functions) {
         expect(messages[0]!.content).toMatch(/短标题/)
+        const ask = functions.find(f => f.name === 'ask_user')!
+        expect(ask.parameters).toMatchObject({
+          properties: { question: { description: expect.stringMatching(/一句.*开放问题.*不预设.*不列选项/) } },
+        })
         const tool = functions.find(f => f.name === 'publish_page')!
         expect(tool.parameters).toMatchObject({
           required: ['reply'],

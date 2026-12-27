@@ -84,7 +84,9 @@ function clearLegacyQuantity(block: Block, travellersChanged: boolean): Block {
   return rest
 }
 
-export const ask = z.strictObject({ question: text.max(1000) })
+export const ask = z.strictObject({
+  question: text.max(1000).describe('一句口语化的开放问题。不预设出行目的，不列选项或示例，不复述已知信息，问完即止。'),
+})
 export const review = z.strictObject({
   queryId: z.string().regex(/^q\d+$/), keyword: z.string().max(100).optional(),
   offset: z.number().int().min(0).max(1000).optional(),
