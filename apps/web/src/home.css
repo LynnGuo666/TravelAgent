@@ -19,7 +19,7 @@
 .home-footer a:hover { background: var(--surface); }
 .home-nav .button.secondary { border-radius: 30px; padding-inline: 17px; }
 .greeting {
-  margin: clamp(40px, 9svh, 128px) auto 0;
+  margin: clamp(52px, 12svh, 148px) auto 0;
   width: min(760px, 92vw); text-align: center;
 }
 .greeting h1 {
@@ -29,18 +29,8 @@
 .greeting h1 span { position: relative; }
 .greeting h1 svg { position: absolute; bottom: -.04em; left: -.03em; width: 103%; height: .2em; }
 .greeting p { color: var(--quiet); font-size: 16px; line-height: 1.7; margin: 19px auto 0; }
-.search-modes {
-  display: inline-flex; align-items: center; gap: 3px; margin-top: 26px; padding: 4px;
-  border: 1px solid var(--line); border-radius: 32px; background: var(--surface); max-width: 100%;
-}
-.search-modes button {
-  gap: 6px; font-size: 14px; height: 38px; min-width: 0; padding-inline: 16px;
-  font-weight: 500; color: var(--quiet); white-space: nowrap;
-}
-.search-modes button:hover { background: var(--tint); }
-.search-modes button[aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
 .composer {
-  display: grid; margin: 20px auto 0; padding: 20px 20px 17px;
+  display: grid; margin: clamp(28px, 4svh, 44px) auto 0; padding: 20px 20px 17px;
   background: var(--surface); box-shadow: var(--heroui-box-shadow-small);
   border: 1px solid var(--field-border); border-radius: 24px; transition: box-shadow .18s, border-color .18s;
 }
@@ -59,20 +49,13 @@
 }
 .constraints button:hover, .inline-options button:hover { background: var(--tint); }
 .constraints .chosen, .inline-options [aria-pressed=true] { color: var(--primary-text); border-color: hsl(var(--heroui-primary) / .35); background: hsl(var(--heroui-primary) / .1); }
-.plan-submit { border-radius: 32px; font-size: 15px; min-height: 44px; padding: 0 17px 0 23px; gap: 10px; }
+.send-request { border-radius: 32px; font-size: 15px; min-height: 44px; padding: 0 17px 0 23px; gap: 10px; }
 .greeting .notice { margin-top: 12px; }
-.suggestions, .example-link {
-  display: flex; align-items: center; justify-content: center;
-  color: var(--muted); margin: 16px auto 0; gap: 5px; font-size: 14px;
+.example-link {
+  display: flex; margin: 18px auto 0; padding: 7px 12px; border-radius: 12px; gap: 8px;
+  color: var(--quiet); font-size: 14px; font-weight: 500;
 }
-.suggestions > span { margin-right: 8px; }
-.suggestions button, .example-link { padding: 7px 10px; border-radius: 12px; white-space: nowrap; }
-.suggestions button { color: var(--quiet); }
-.suggestions button + button:before { display: inline-block; position: relative; left: -13px; content: ''; height: 11px; vertical-align: middle; border-left: 1px solid var(--field-border); }
-.suggestions button:last-child { display: inline-flex; align-items: center; }
-.suggestions button:last-child:before { display: none; }
-.suggestions button:hover, .example-link:hover { color: var(--ink); background-color: var(--tint); }
-.example-link { margin-top: 10px; color: var(--ink); font-weight: 500; gap: 8px; }
+.example-link:hover { color: var(--ink); background-color: var(--tint); }
 .example-link svg:last-child { transition: transform .2s; }
 .example-link:hover svg:last-child { transform: translateX(3px); }
 .greeting .unconfigured { font-size: 14px; color: var(--warning); }
@@ -110,33 +93,21 @@
   .home-nav .button.secondary { padding-inline: 12px; }
   .home-nav nav:has(.icon-button) .button[aria-label="旅行偏好"] span { display: none; }
   .home-nav nav:has(.icon-button) .button[aria-label="旅行偏好"] svg { display: block; }
-  .greeting { margin-top: clamp(36px, 9svh, 82px); width: calc(100% - 32px); }
+  .greeting { margin-top: clamp(40px, 12svh, 100px); width: calc(100% - 32px); }
   .greeting h1 { font-size: clamp(29px, 8.3vw, 42px); }
   .greeting p { max-width: 278px; font-size: 15px; margin-top: 13px; text-wrap: balance; }
-  .search-modes { margin-top: 18px; gap: 1px; }
-  .search-modes button { font-size: 13px; height: 36px; padding-inline: 11px; gap: 4px; }
-  .composer { margin-top: 15px; padding: 16px 13px 13px; border-radius: 20px; }
+  .composer { margin-top: 26px; padding: 16px 13px 13px; border-radius: 20px; }
   .composer textarea { font-size: 16px; }
   .constraints { gap: 5px; }
   .constraints button { font-size: 13px; min-height: 36px; padding-inline: 10px; gap: 4px; }
-  .plan-submit { width: 42px; min-height: 42px; flex-shrink: 0; padding: 0; }
-  .plan-submit span { display: none; }
-  .suggestions { font-size: 13px; gap: 0; margin-top: 12px; }
-  .suggestions > span, .suggestions > svg { display: none; }
-  .suggestions button { padding: 9px; }
-  .suggestions button + button:before { left: -9px; }
-  .example-link { margin-top: 6px; }
+  .send-request { width: 42px; min-height: 42px; flex-shrink: 0; padding: 0; }
+  .send-request span { display: none; }
+  .example-link { margin-top: 14px; }
   .panorama { height: 38svh; min-height: 222px; background-position: 22% bottom; }
   .home { padding-bottom: max(24svh, 150px); }
 }
-@media (max-width: 430px) {
-  .search-modes button { padding-inline: 12px; }
-  .search-modes svg { display: none; }
-}
 @media (max-width: 390px) {
-  .greeting { margin-top: clamp(18px, calc(24svh - 132px), 80px); }
-  .suggestions button { padding-inline: 6px; font-size: 12px; }
-  .suggestions button + button:before { left: -6px; }
+  .greeting { margin-top: clamp(26px, calc(23svh - 94px), 96px); }
   .constraints button { padding-inline: 8px; }
   .home-nav .button svg { display: none; }
   .date-fields { grid-template-columns: 1fr; gap: 0; }
