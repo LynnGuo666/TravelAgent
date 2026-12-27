@@ -19,6 +19,9 @@
 .admin-overview { display: grid; gap: 18px; grid-template-columns: 1.55fr 1fr; align-items: start; }
 .admin-section { background: white; border-radius: 18px; border: 1px solid var(--line); padding: 24px 26px; min-width: 0; }
 .admin-section h2 { font: bold 22px/1.4 var(--serif); color: var(--pine); }
+.admin-extended { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; margin-block: 18px; }
+.admin-extended input { width: 17px; height: 17px; margin: 2px 0; accent-color: var(--pine); flex: none; }
+.admin-extended small { display: block; font-size: 13px; margin-top: 3px; color: var(--muted); }
 .admin-section h2 small { margin-left: auto; font: 400 14px/1.5 -apple-system, sans-serif; color: var(--muted); }
 .admin-section p { color: var(--muted); font-size: 14px; margin: 6px 0 20px; }
 .admin-section .admin-empty { text-align: center; margin: 48px 0; }

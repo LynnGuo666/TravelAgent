@@ -33,7 +33,8 @@ export const adminApi = {
   read: (signal: AbortSignal) => request<AdminOverview>('', 'GET', signal),
   login: (key: string, signal: AbortSignal) => request<void>('/session', 'POST', signal, { key }),
   logout: (signal: AbortSignal) => request<void>('/session', 'DELETE', signal),
-  diagnose: (signal: AbortSignal) => request<Diagnosis>('/diagnostics', 'POST', signal, {}),
+  diagnose: (signal: AbortSignal, extended = false) =>
+    request<Diagnosis>('/diagnostics', 'POST', signal, extended ? { extended } : {}),
   async save(update: SourceUpdate, signal: AbortSignal) {
     try {
       const data = await request<AdminOverview>('/sources', 'PUT', signal, update)

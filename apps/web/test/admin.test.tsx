@@ -83,6 +83,8 @@ describe('独立管理会话', () => {
     const props = { running: false, disabled: false, onRun: vi.fn() }
     const html = renderToStaticMarkup(<Diagnostics {...props} />)
     expect(html).toContain('可能消耗供应商额度')
+    expect(html).toContain('扩展自检')
+    expect(html).not.toContain('checked=')
     expect(fetch).not.toHaveBeenCalled()
     const report = await adminApi.diagnose(signal)
     expect(fetch).toHaveBeenCalledWith(
@@ -90,6 +92,12 @@ describe('独立管理会话', () => {
       expect.objectContaining({ method: 'POST', body: '{}' }),
     )
     expect(renderToStaticMarkup(<Diagnostics {...props} report={report} />)).toContain(result.lines[0])
+    fetch.mockResolvedValueOnce(Response.json(result))
+    await adminApi.diagnose(signal, true)
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/v1/admin/diagnostics',
+      expect.objectContaining({ body: '{"extended":true}' }),
+    )
   })
 })
 

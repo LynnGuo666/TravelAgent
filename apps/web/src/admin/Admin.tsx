@@ -123,10 +123,10 @@ export default function Admin() {
     })
   }
 
-  function diagnose() {
+  function diagnose(extended: boolean) {
     void run('diagnose', async (signal) => {
       setReport(undefined)
-      const result = await adminApi.diagnose(signal)
+      const result = await adminApi.diagnose(signal, extended)
       if (!signal.aborted) setReport(result)
     })
   }

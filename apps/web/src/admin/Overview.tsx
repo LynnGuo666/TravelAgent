@@ -1,4 +1,5 @@
 import type { AdminOverview, TaskStatus } from '@travel/domain'
+import { useState } from 'react'
 import { Activity, ArrowRight, Clock3, ScanSearch } from 'lucide-react'
 import { Spinner } from '../primitives'
 import { formatTime } from '../utils'
@@ -109,18 +110,33 @@ type CheckProps = {
   report?: Diagnosis
   running: boolean
   disabled: boolean
-  onRun: () => void
+  onRun: (extended: boolean) => void
 }
 
 export function Diagnostics({ report, running, disabled, onRun }: CheckProps) {
+  const [extended, setExtended] = useState(false)
   return (
     <section className="admin-section">
       <h2>
         <ScanSearch size={19} />
         数据源联网自检
       </h2>
-      <p>服务端会用公开样例发起只读查询，可能消耗供应商额度。检查约需 45 秒，结果只反映本次样例。</p>
-      <button type="button" className="button primary" disabled={disabled} onClick={onRun}>
+      <p>
+        用公开样例检查铁路、酒店、地点、地图和 Trip.com 工具，可能消耗供应商额度。最多等待 45 秒，不调用付费的
+        Duffel。
+      </p>
+      <label className="admin-extended">
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={extended}
+          onChange={(e) => setExtended(e.target.checked)}
+        />
+        <span>
+          扩展自检<small>额外核对航班税费、火车遮价、景区门票日期、地点搜索与步行路线。</small>
+        </span>
+      </label>
+      <button type="button" className="button primary" disabled={disabled} onClick={() => onRun(extended)}>
         {running ? (
           <>
             <Spinner />
