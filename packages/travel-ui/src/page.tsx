@@ -55,12 +55,14 @@ function BlockSection({ block, page, onAction, disabled, schedule }: TravelPageP
   const target = schedule.targets.get(block.id)
   const labelledBy = useId()
   const Icon = icons[block.type === "choices" ? block.kind : block.type]
+  const route = block.type === "choices" && block.kind === "transport" &&
+    /^(.*?) · (\d{4}-\d{2}-\d{2})$/.exec(block.title)
   return (
     <section className={`tj-section tj-section--${block.type}`} data-travel-block={block.id} aria-labelledby={labelledBy}
       id={target?.anchor} tabIndex={target ? -1 : undefined}>
       <div className="tj-heading">
         <Icon size={19} aria-hidden />
-        <h2 id={labelledBy}>{block.title}</h2>
+        <h2 id={labelledBy}>{route ? <>{route[1]} <span className="tj-route-day">· {route[2]}</span></> : block.title}</h2>
         {block.type === "choices" && block.kind === "transport" && block.options.length > 1 && (
           <span className="tj-service-count">共 {block.options.length} 项</span>
         )}

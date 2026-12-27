@@ -130,6 +130,8 @@ const ChoiceRow = memo(function ChoiceRow({ kind, title, option, selected, name,
   const foldNote = complete || (transport && !!quote) || (quote?.status === "starting" && !!quote.date && !!quote.visitDate)
   const details = foldNote || !!option.description || !!href || !!segments || !!(transport && option.tags?.length)
   const dayInHeading = !!(route.day && details && hasDayLabel(title, route.day))
+  const sameTrain = mode === "train" && option.tags?.some(tag => tag.includes("同车分段"))
+  const service = sameTrain ? option.title.replace(/^([A-Z0-9]+)\s*→\s*\1$/i, "$1") : option.title
   const subtitle = option.subtitle !== option.title && option.subtitle !== "无可售席别" ? option.subtitle : undefined
   const duration = transport && option.durationMinutes ? durationLabel(option.durationMinutes) : undefined
   const tags = option.tags?.filter(tag => {
@@ -138,9 +140,10 @@ const ChoiceRow = memo(function ChoiceRow({ kind, title, option, selected, name,
     if (transport && /^(?:价格待核|待核实|价格不完整|无可售席别)$/.test(tag)) return false
     return !duration || (tag !== duration && tag.replace(/\s/g, "") !== option.durationMinutes + "分钟")
   })
-  const secondary = (tag: string) => transport && /^(?:静音车厢|智能动车组|复兴号|和谐号)$/.test(tag)
+  const secondary = (tag: string) => transport && (/^(?:静音车厢|智能动车组|复兴号|和谐号)$/.test(tag)
+    || (sameTrain && /^(?:高铁|动车)$/.test(tag)))
   const extra = tags?.filter(secondary)
-  const fare = transport && subtitle
+  const fare = transport && (sameTrain ? subtitle?.replace(/^([^/·\s]+)\s*\/\s*\1(?=\s|$)/, "$1") : subtitle)
   const compact = transport && !!(route.from || route.to) && !point
   const missingConnection = mode === "flight" && !segments && tags?.some(t => /^(?:经停|中转)\s*\d/.test(t)) &&
     /^[A-Z0-9]{2}\d+\s*[·→]\s*[A-Z0-9]{2}\d+/i.test(option.title)
@@ -160,7 +163,7 @@ const ChoiceRow = memo(function ChoiceRow({ kind, title, option, selected, name,
             <strong>
               {mode === "flight" && <Plane size={17} role="img" aria-label="飞机" />}
               {mode === "train" && <TrainFront size={17} role="img" aria-label="火车" />}
-              {option.title}
+              {service}
             </strong>
             {option.recommended && !unavailable && <Chip as="span" size="sm" color="primary"
               classNames={{ base: "tj-rec", content: "tj-rec-label" }}>推荐</Chip>}
@@ -190,7 +193,7 @@ const ChoiceRow = memo(function ChoiceRow({ kind, title, option, selected, name,
             <details className={stay ? "tj-stay-details" : "tj-option-details"}>
               <summary>
                 <span className="tj-more">
-                  <span className="tj-sr">{option.title} </span>
+                  <span className="tj-sr">{service} </span>
                   {segments ? "航段详情" : stay && complete ? "核价详情" : "详情"} <ChevronDown size={14} aria-hidden />
                 </span>
               </summary>

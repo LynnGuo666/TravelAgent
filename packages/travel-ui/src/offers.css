@@ -7,6 +7,11 @@
 }
 .tj-section--choices:has(> .tj-order) > :is(.tj-heading, .tj-order) { margin-bottom: 12px; }
 .tj-options, .tj-expand { grid-column: 1 / -1; }
+.tj-route-day { white-space: nowrap; display: inline-block; }
+@container blocks (max-width: 580px) {
+  .tj-section--choices .tj-heading h2:has(.tj-route-day) { font: inherit; font-weight: 650; font-size: 16px; }
+  .tj-heading .tj-route-day { font-size: 13px; font-weight: 500; color: var(--tj-muted); }
+}
 .tj-order-button {
   color: var(--tj-ink);
   background: var(--tj-tint);

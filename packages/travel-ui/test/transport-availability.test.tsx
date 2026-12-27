@@ -34,3 +34,11 @@ it("换乘信息优先显示，长说明、车厢标签和来源只在详情展�
   expect(shown).not.toMatch(/静音车厢|历史报价|12306/)
   expect(detail).toMatch(/静音车厢.*12306.*历史报价/)
 })
+
+it("同车分段合并重复文字，保留分段站点与不同席别", () => {
+  const split: Option = { ...train, title: "G123 → G123", transportMode: "train", tags: ["同车分段 嘉兴南停留 2分钟"] }
+  const html = display([{ ...split, subtitle: "二等座 / 二等座" }])
+  expect(html).toContain("同车分段 嘉兴南停留 2分钟")
+  expect(html).not.toMatch(/G123 → G123|二等座 \/ 二等座/)
+  expect(display([{ ...split, subtitle: "二等座 / 一等座" }])).toContain("二等座 / 一等座")
+})
