@@ -1,7 +1,10 @@
 packages:
   - apps/*
   - packages/*
+publicHoistPattern:
+  - '*@heroui/*'
 allowBuilds:
+  '@heroui/shared-utils': true
   esbuild: true
   tuniu-cli: false
   '@fly-ai/flyai-cli': false

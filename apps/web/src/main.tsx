@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { HeroUIProvider } from '@heroui/react'
 import { TravelClient } from '@travel/sdk'
 import { client, errorMessage, type Config } from './client'
 import { Brand, Notice, Spinner, Unavailable } from './primitives'
 import { useSessionSync } from './Session'
+import './hero.css'
 import './base.css'
 import { Home } from './Home'
 
@@ -102,13 +104,15 @@ function Bootstrap() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <Suspense
-    fallback={
-      <main className="center-state" aria-busy="true">
-        <Spinner />
-      </main>
-    }
-  >
-    {/^\/admin\/?$/.test(location.pathname) ? <Admin /> : <Bootstrap />}
-  </Suspense>,
+  <HeroUIProvider locale="zh-CN" reducedMotion="user" disableRipple>
+    <Suspense
+      fallback={
+        <main className="center-state" aria-busy="true">
+          <Spinner />
+        </main>
+      }
+    >
+      {/^\/admin\/?$/.test(location.pathname) ? <Admin /> : <Bootstrap />}
+    </Suspense>
+  </HeroUIProvider>,
 )

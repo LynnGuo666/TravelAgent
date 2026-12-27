@@ -1,3 +1,4 @@
+@layer base {
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft Yahei", sans-serif;
   background: var(--paper);
@@ -31,6 +32,7 @@ button svg, a svg { flex-shrink: 0; }
 :focus-visible { outline: 3px solid #e19b58; outline-offset: 3px; }
 ::selection { background: #d9e6d0; color: var(--pine); }
 ::placeholder { color: #78827d; opacity: 1; }
+}
 .brand { color: var(--pine); display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
 .brand span { font: bold 26px/1 var(--serif); letter-spacing: .04em; }
 .brand small { margin-left: 2px; font-size: 11px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; align-self: flex-end; padding-bottom: 6px; }

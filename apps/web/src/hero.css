@@ -1,0 +1,5 @@
+@import "tailwindcss" source(none);
+@plugin "./hero.ts";
+@source "../node_modules/@heroui/theme/dist";
+@source "./**/*.tsx";
+@source "../../../packages/travel-ui/src/**/*.tsx";

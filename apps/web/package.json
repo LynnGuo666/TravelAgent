@@ -11,17 +11,22 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@heroui/react": "2.8.10",
     "@travel/domain": "workspace:*",
     "@travel/sdk": "workspace:*",
     "@travel/travel-ui": "workspace:*",
+    "framer-motion": "12.43.0",
     "lucide-react": "^1.75.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@heroui/theme": "2.4.26",
+    "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
+    "tailwindcss": "4.3.5",
     "typescript": "^6.0.2",
     "vite": "^8"
   }
