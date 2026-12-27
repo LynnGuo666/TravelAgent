@@ -155,10 +155,12 @@ const model: ChatModel = {
     })
   },
 }
+const browserAgent = createAgent({ model })
 const worker = createWorker(store, {
   pollMs: 50,
   vault: config.vault,
-  run: createAgent({ model }),
+  // Keep the January fixtures in the upcoming year, regardless of the host clock.
+  run: (input) => browserAgent({ ...input, now: '2026-12-28T10:00:00+08:00' }),
   tools: [
     {
       name: 'travel_search_transport',
